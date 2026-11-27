@@ -103,7 +103,7 @@
 .mx-menu-label{display:none}
 .mx-game:has(.mx-settings-overlay:not([hidden]))~.mx-test-menu{visibility:hidden}
 /* Keep the exported foreground in its original bottom slice; the source art removes the inner arc. */
-.mx-table[data-felt=solid]::before{content:'';position:absolute;inset:0;pointer-events:none;border-image-source:var(--mx-felt-image);border-image-slice:0 0 416 0 fill;border-image-width:0 0 var(--mx-felt-bottom,208px) 0;border-image-repeat:stretch}
+.mx-table[data-felt=solid]{border-image-source:var(--mx-felt-image);border-image-slice:0 0 416 0 fill;border-image-width:0 0 var(--mx-felt-bottom,208px) 0;border-image-repeat:stretch}
 .mx-table[data-table-layout=balanced] .mx-seat .mx-seat-timer-texture{mask-image:none!important;-webkit-mask-image:none!important;background:transparent!important;border:var(--mx-SeatCountdownView-balanced-ring-stroke) solid var(--mx-countdown-color,#14fd00);border-radius:var(--mx-avatar-radius);box-shadow:0 0 5px var(--mx-countdown-color,#14fd00)}
 .mx-table[data-table-layout=balanced] .mx-seat .mx-seat-timer[data-kind=action]{--mx-action-countdown-color:#81f18d}
 .mx-table:is([data-table-layout=original],[data-table-layout=balanced]) .mx-seat .mx-seat-timer[data-kind=action]::before{content:none}
@@ -367,6 +367,5 @@
 .mx-table[data-table-layout=balanced]:not([data-orientation=landscape]) .mx-seat:not(.mx-seat-mine) :is(.mx-avatar,.mx-avatar-fallback,.mx-avatar-border,.mx-avatar-hit,.mx-avatar-video,.mx-avatar-video-mask,.mx-fold-cover,.mx-seat-play-status,.mx-seat-timer){
  scale:1 calc(var(--mx-SeatIdentityView-balanced-opponent-avatar-height) / var(--mx-opponent-avatar));
 }
-.mx-table[data-orientation=portrait] > :is(.mx-operation,.mx-action-bubbles,.mx-support-button,.mx-table-tools){margin-top:var(--mx-safe-top,env(safe-area-inset-top,0px))}
 
 .mx-table[data-table-layout=oval][data-orientation=portrait] .mx-seat:not(.mx-seat-mine) .mx-player-info{width:calc(58 * var(--mx-classic-seat-unit));left:calc(-29 * var(--mx-classic-seat-unit))}

@@ -63,6 +63,7 @@ import { TableInfoData } from '../../../data/TableInfoData.js';
 import { TablePresenter } from '../../../logic/TablePresenter.js';
 import { BindingScope } from '../../../binding/BindingScope.js';
 import { bindEvent } from '../../../binding/bindEvent.js';
+import type { SeatPositionMode } from '../../../ui/Components.js';
 import type { TableLayout } from '../../../ui/TableLayout.js';
 import type { TableUiConfig } from '../../../ui/TableUiConfig.js';
 import { defaultTableUi } from './layouts/DefaultTableUi.js';
@@ -156,7 +157,7 @@ export class TableView {
   private entryFrame=0;
   private entryObserver=new ResizeObserver(()=>this.queueEntryButtons());
   private onVisible = () => {
-    if (!document.hidden) this.presenter.restore();
+    if (!document.hidden) this.relayout();
   };
   constructor(
     command: (action: Action, amount?: number) => Promise<void>,
@@ -362,10 +363,7 @@ export class TableView {
       options.testControls.append(this.allInTest.root);
     }
     this.bindings.bind({ table: this.data.info });
-    this.resize = new ResizeObserver(() => {
-      this.resizeTable();
-      this.presenter.restore();
-    });
+    this.resize = new ResizeObserver(() => this.relayout());
     this.resize.observe(this.root);
     this.resize.observe(this.viewport);
     this.entryObserver.observe(this.info);
@@ -396,6 +394,24 @@ export class TableView {
         this.seatViews.set(id, view);
         this.seats.append(view.root);
       }
+    this.placePlayersAndControls(state, positionMode);
+    this.sound.present(state);
+    this.navigation.render?.(state);
+    this.media?.render();
+    this.controls.render(state);
+    this.settlementWatch.render(state);
+    this.menu.render(state);
+    this.tableTools?.render(state);
+    this.allInTest?.update(state);
+    this.queueEntryButtons();
+  }
+  private relayout(): void {
+    if (!this.resizeTable()) return;
+    this.controls.cancelDrag?.();
+    const state = this.data.info.snapshot;
+    if (state) this.placePlayersAndControls(state, 'static');
+  }
+  private placePlayersAndControls(state: TableSnapshot, positionMode: SeatPositionMode): void {
     for (const [id, position] of this.layout.positions(state,this.tableAppearance.publicCardSize/100)){
       const seat=this.seatViews.get(id);
       seat?.setActionLayer?.(this.layout.elevatedActionBubbles?this.actionBubbles:null,this.layout.unit);
@@ -407,47 +423,39 @@ export class TableView {
     if(controls.scale!==undefined)this.controls.setScale?.(controls.scale);
     // Layout coordinates override the component's scaled default positions.
     this.applyLayoutStyles(this.controls.root,controls.styles,this.controlStyles);
-    this.sound.present(state);
-    this.navigation.render?.(state);
-    this.media?.render();
-    this.controls.render(state);
-    this.settlementWatch.render(state);
-    this.menu.render(state);
-    this.tableTools?.render(state);
-    this.allInTest?.update(state);
-    this.queueEntryButtons();
   }
-  private resizeTable(): void {
+  private resizeTable(): boolean {
     const box = this.root.getBoundingClientRect();
-    if (box.width <= 0 || box.height <= 0) return;
+    const frameWidth = this.root.clientWidth, frameHeight = this.root.clientHeight;
+    if (frameWidth <= 0 || frameHeight <= 0) return false;
     const landscape = this.options.layout === 'auto' && box.width > box.height;
     const orientation=landscape?'landscape':'portrait';
     const orientationChanged=this.root.dataset.orientation!==orientation;
+    const pcScale = landscape ? desktopScale(frameWidth, frameHeight) : 1;
     this.root.dataset.orientation=orientation;
-    this.root.style.setProperty('--mx-pc-scale',String(landscape?desktopScale(box.width,box.height):1));
+    this.root.style.setProperty('--mx-pc-scale',String(pcScale));
     this.root.style.setProperty('--mx-table-text-scale',String(this.tableAppearance.tableTextSize/100));
     if(orientationChanged)void this.refreshAppearance();
-    this.chat?.resize(box.width,box.height);
-    this.root.style.setProperty('--mx-chat-unit',`${landscape?desktop.avatarSize/desktop.avatarDesignSize*desktopScale(box.width,box.height):1/3}px`);
-    this.personalSettings.onFrameResize(box.width,box.height);
-    this.roomSettingsDialog?.onFrameResize(box.width,box.height);
-    this.mttReport?.onFrameResize(box.width,box.height);
-    this.report?.onFrameResize(box.width,box.height);
-    this.history?.onFrameResize(box.width,box.height);
-    this.playerInfo.onFrameResize(box.width,box.height);
-    this.emoji?.onFrameResize(box.width,box.height);
-    this.bringOut.onFrameResize(box.width,box.height);
-    this.buyInView.onFrameResize(box.width,box.height);
+    this.chat?.resize(frameWidth,frameHeight);
+    this.root.style.setProperty('--mx-chat-unit',`${landscape?desktop.avatarSize/desktop.avatarDesignSize*pcScale:1/3}px`);
+    this.personalSettings.onFrameResize(frameWidth,frameHeight);
+    this.roomSettingsDialog?.onFrameResize(frameWidth,frameHeight);
+    this.mttReport?.onFrameResize(frameWidth,frameHeight);
+    this.report?.onFrameResize(frameWidth,frameHeight);
+    this.history?.onFrameResize(frameWidth,frameHeight);
+    this.playerInfo.onFrameResize(frameWidth,frameHeight);
+    this.emoji?.onFrameResize(frameWidth,frameHeight);
+    this.bringOut.onFrameResize(frameWidth,frameHeight);
+    this.buyInView.onFrameResize(frameWidth,frameHeight);
     const viewportBox=this.viewport.getBoundingClientRect();
     const { width, height } = viewportBox;
-    if (width <= 0 || height <= 0) return;
+    if (width <= 0 || height <= 0) return false;
     const navigationBox=this.navigation.root.getBoundingClientRect();
     const contentBottom=!navigationBox.height?height:Math.min(height,navigationBox.top-viewportBox.top);
-    const navigationInset=navigationBox.height ? box.bottom-navigationBox.top : 0;
+    const navigationInset=navigationBox.height ? viewportBox.top+frameHeight-navigationBox.top : 0;
     this.root.style.setProperty('--mx-navigation-inset',`${navigationInset}px`);
-    const portraitHeight=box.height-(viewportBox.top-box.top)-parseFloat(getComputedStyle(this.root).paddingBottom);
-    this.layout.resize(width, landscape ? height : portraitHeight, landscape, contentBottom);
-    this.root.style.setProperty('--mx-mic-reference-scale',String(Math.min(width/440,portraitHeight/782)/this.layout.unit));
+    this.layout.resize(width, landscape ? height : frameHeight, landscape, contentBottom);
+    this.root.style.setProperty('--mx-mic-reference-scale',String(Math.min(width/440,frameHeight/782)/this.layout.unit));
     const l = this.layout;
     this.root.style.setProperty('--mx-stage-local-width', `${l.width}px`);
     this.root.style.setProperty('--mx-pc-stage-unit',String(l.unit));
@@ -455,7 +463,7 @@ export class TableView {
     if (this.board instanceof PublicCardsView) this.board.setFixedSlots(fixedBoardSlots);
     // Only the first board has placeholder slots; the optional second run renders actual cards.
     this.secondBoard.setFixedSlots(false);
-    this.root.style.setProperty('--mx-side-bubble-unit', `${landscape?desktop.avatarSize/desktop.avatarDesignSize*desktopScale(box.width,box.height):l.id==='original'?1/3:1}px`);
+    this.root.style.setProperty('--mx-side-bubble-unit', `${landscape?desktop.avatarSize/desktop.avatarDesignSize*pcScale:l.id==='original'?1/3:1}px`);
     this.settlementWatch.resize(l.unit,landscape ? 0 : navigationInset);
     this.menu.resize(l.unit, l.height, l.suggest, landscape);
     this.menu.root.style.setProperty('--mx-menu-scale',String(l.menuScale));
@@ -480,6 +488,7 @@ export class TableView {
     }
     this.applyLayoutStyles(this.root,content.styles,this.layoutStyles);
     this.queueEntryButtons();
+    return true;
   }
   private queueEntryButtons():void {
     if(this.entryFrame)return;
