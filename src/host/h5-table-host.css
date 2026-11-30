@@ -2,13 +2,14 @@
 html[data-cocos-active='1'] > body:has(> #mx-table-host) {
   max-width: none;
   width: 100%;
-  height: 100dvh;
+  height: var(--app-viewport-height, 100dvh);
 }
 
 #mx-table-host {
   position: fixed;
   inset: 0;
-  height: 100dvh;
+  /* H5 uses screen.height in iOS Home Screen mode, as the CC canvas does. */
+  height: var(--app-viewport-height, 100dvh);
   z-index: 1;
   pointer-events: none;
 }

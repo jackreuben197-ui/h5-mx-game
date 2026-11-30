@@ -1,19 +1,26 @@
-/* Keep original home-screen navigation on CC's full-width bottom edge. */
-.mx-table[data-table-layout=original][data-orientation=portrait][data-display-mode=standalone] > .mx-navigation[data-layout] {
+/* CC UIOtherBndings.bottom_btns is anchored to bottom=0, outside seat layout. */
+.mx-table[data-table-layout=original][data-orientation=portrait] > .mx-table-frame {
+  grid-template-rows: minmax(0, 1fr) 0 0;
+}
+.mx-table[data-table-layout=original][data-orientation=portrait] > .mx-table-frame > .mx-navigation[data-layout] {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   width: 100%;
   margin: 0;
 }
 
 /* Figma 11222:33287: the PC menu remains centered at the bottom. */
-.mx-game > .mx-table[data-orientation=landscape] {
+.mx-game > .mx-table[data-orientation=landscape] > .mx-table-frame {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) var(--mx-NavigationView-desktop-controls-height) var(--mx-NavigationView-desktop-height);
 }
-.mx-table[data-orientation=landscape] > .mx-viewport {
+.mx-table[data-orientation=landscape] > .mx-table-frame > .mx-viewport {
   grid-column: 1;
   grid-row: 1;
 }
-.mx-table[data-orientation=landscape] > .mx-navigation[data-layout] {
+.mx-table[data-orientation=landscape] > .mx-table-frame > .mx-navigation[data-layout] {
   grid-column: 1;
   grid-row: 3;
   align-self: end;
@@ -31,7 +38,7 @@
   border: 0;
   border-radius: calc(var(--mx-NavigationView-desktop-radius) * var(--mx-pc-scale,1));
 }
-.mx-table[data-orientation=landscape] > .mx-navigation[data-layout] .mx-nav-button {
+.mx-table[data-orientation=landscape] > .mx-table-frame > .mx-navigation[data-layout] .mx-nav-button {
   flex: 0 0 calc(var(--mx-NavigationView-desktop-button-width) * var(--mx-pc-scale,1));
   width: calc(var(--mx-NavigationView-desktop-button-width) * var(--mx-pc-scale,1));
   height: calc(var(--mx-NavigationView-desktop-button-height) * var(--mx-pc-scale,1));
@@ -40,11 +47,11 @@
   padding: 0;
   font-size: calc(var(--mx-NavigationView-desktop-font-size) * var(--mx-pc-scale,1)) !important;
 }
-.mx-table[data-orientation=landscape] > .mx-navigation[data-layout] .mx-nav-icon {
+.mx-table[data-orientation=landscape] > .mx-table-frame > .mx-navigation[data-layout] .mx-nav-icon {
   width: calc(var(--mx-NavigationView-desktop-icon-size) * var(--mx-pc-scale,1));
   height: calc(var(--mx-NavigationView-desktop-icon-size) * var(--mx-pc-scale,1));
 }
-.mx-table[data-orientation=landscape] > .mx-navigation[data-layout] .mx-nav-logo {
+.mx-table[data-orientation=landscape] > .mx-table-frame > .mx-navigation[data-layout] .mx-nav-logo {
   flex: 0 0 calc(var(--mx-NavigationView-desktop-logo-width) * var(--mx-pc-scale,1));
   width: calc(var(--mx-NavigationView-desktop-logo-width) * var(--mx-pc-scale,1));
   height: calc(var(--mx-NavigationView-desktop-logo-height) * var(--mx-pc-scale,1));

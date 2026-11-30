@@ -5,7 +5,6 @@
 .mx-record-overlay[data-short=true]{padding-block:var(--mx-RecordDialogView-mx-record-overlay-padding-block)}
 .mx-record-overlay[data-short=true]>.mx-record-panel{height:var(--mx-RecordDialogView-mx-record-panel-height-3);max-height:var(--mx-RecordDialogView-mx-record-panel-max-height-8)}
 .mx-record-overlay[data-dock]{--record-top:max(var(--record-design-top,0px),var(--mx-safe-top,env(safe-area-inset-top,0px)));padding:var(--mx-RecordDialogView-mx-record-overlay-padding-3);align-items:stretch;overflow:hidden}
-.mx-table .mx-record-overlay[data-dock]{--record-top:max(0px,calc(var(--record-design-top,0px) - var(--mx-safe-top,env(safe-area-inset-top,0px))))}
 .mx-record-overlay[data-dock]>.mx-record-panel{top:var(--record-top);height:calc(var(--mx-RecordDialogView-mx-record-panel-height-4) - var(--record-top));max-height:calc(var(--mx-RecordDialogView-mx-record-panel-max-height-9) - var(--record-top))}
 .mx-record-overlay[data-dock=left]{justify-content:flex-start}
 .mx-record-overlay[data-dock=right]{justify-content:flex-end}

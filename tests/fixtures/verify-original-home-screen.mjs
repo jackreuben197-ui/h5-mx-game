@@ -14,13 +14,6 @@ const ccAnchors = [
   [196.5, 136.78125], [352.0625, 288.147460938],
   [352.0625, 416.721400670], [352.0625, 545.295340402],
 ];
-// Safari's existing safe content frame must remain unchanged.
-const safariAnchors = [
-  [196.5, 712.927083333], [40.9375, 523.347423363],
-  [40.9375, 400.923037574], [40.9375, 278.498651786],
-  [196.5, 136.78125], [352.0625, 278.498651786],
-  [352.0625, 400.923037574], [352.0625, 523.347423363],
-];
 const errors = [];
 const baseline = new Map();
 let cases = 0;
@@ -58,9 +51,14 @@ try {
           };
           const table = document.querySelector('.mx-table');
           return {
-            mode: table.dataset.displayMode,
             borderBottom: getComputedStyle(table).borderBottomWidth,
             navigation: rect(document.querySelector('.mx-navigation')),
+            viewport: rect(document.querySelector('.mx-viewport')),
+            navigationPosition: getComputedStyle(document.querySelector('.mx-navigation')).position,
+            navigationHittable: [...document.querySelectorAll('.mx-navigation button')].every(button => {
+              const r = button.getBoundingClientRect();
+              return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+            }),
             avatars: [...document.querySelectorAll('.mx-seat')].map(seat => {
               const r = seat.querySelector('.mx-avatar-fallback').getBoundingClientRect();
               return [r.x + r.width / 2, r.y + r.height / 2, r.width, r.height];
@@ -68,7 +66,6 @@ try {
             fonts: [...document.querySelectorAll('.mx-player-name,.mx-stack,.mx-nav-button')].map(n => getComputedStyle(n).fontSize),
           };
         });
-        assert.equal(actual.mode, mode === 'browser' ? 'browser' : 'standalone');
         const key = `${layout}/${scene}`;
         if (mode === 'browser') baseline.set(key, actual);
         else {
@@ -78,19 +75,19 @@ try {
             near(avatar[2], old.avatars[index][2], `${key}: avatar width`);
             near(avatar[3], old.avatars[index][3], `${key}: avatar height`);
           }
-          if (layout !== 'original') assert.deepEqual({ ...actual, mode: 'browser' }, old, `${key}: other layouts`);
+          assert.deepEqual(actual, old, `${key}: display mode must not change geometry`);
         }
         if (layout === 'original') {
-          const installed = mode !== 'browser';
-          assert.equal(actual.borderBottom, installed ? '0px' : '34px');
-          const navigation = installed ? [0, 798, 393, 54] : [8, 761, 377, 54];
+          assert.equal(actual.borderBottom, '0px');
+          assert.equal(actual.navigationPosition, 'absolute');
+          assert.equal(actual.navigationHittable, true, `${key}: menu must not be clipped by the safe frame`);
+          const navigation = [0, 798, 393, 54];
           actual.navigation.forEach((v, i) => near(v, navigation[i], `${key}: navigation`));
-          // An occupied bottom seat in Safari retains its existing footer clipping.
-          const anchors = installed ? ccAnchors : safariAnchors;
+          const viewport = [0, 59, 393, 793];
+          actual.viewport.forEach((v, i) => near(v, viewport[i], `${key}: menu must not consume a content track`));
           for (const [index, avatar] of actual.avatars.entries()) {
-            if (!installed && scene === 'actions' && index === 0) continue;
-            near(avatar[0], anchors[index][0], `${key}: seat ${index + 1} x`);
-            near(avatar[1], anchors[index][1], `${key}: seat ${index + 1} y`);
+            near(avatar[0], ccAnchors[index][0], `${key}: seat ${index + 1} x`);
+            near(avatar[1], ccAnchors[index][1], `${key}: seat ${index + 1} y`);
           }
         }
         cases++;

@@ -90,6 +90,7 @@ import './layouts/desktop.css';
 export { prepare } from './resources.js';
 export class TableView {
   readonly root = element('section', 'mx-table');
+  private frame = element('div', 'mx-table-frame');
   readonly below = element('div', 'mx-effects mx-effects-below');
   readonly above = element('div', 'mx-effects mx-effects-above');
   private effects = new SpineEffects(this.above);
@@ -257,7 +258,7 @@ export class TableView {
       else navigate?.(action);
     };
     this.navigation = components.navigation?.(onNavigate) ?? new NavigationView(onNavigate);
-    if(options.records?.media){this.media=new TableMediaView(options.records.media,this.root,error=>this.toast.show(error));this.root.append(this.media.root);}
+    if(options.records?.media){this.media=new TableMediaView(options.records.media,this.root,error=>this.toast.show(error));this.frame.append(this.media.root);}
     this.root.style.backgroundImage = `url("${resources.desk}")`;
     const exit=()=>{try{options.records?.leaveTable?.();leave();}catch(error){this.toast.show(error);}};
     const requestLeave=()=>{
@@ -334,14 +335,15 @@ export class TableView {
       this.menu.root,
     );
     this.viewport.append(this.stage);
-    this.root.append(this.deskBackground.root, this.viewport, this.controls.root, this.actionBubbles, this.settlementWatch.root, this.navigation.root, this.soundControl.root, this.menu.overlay, this.toast.root, this.buyInView.root, this.personalSettings.root, this.bringOut.root, this.sound.root);
+    this.frame.append(this.viewport, this.controls.root, this.actionBubbles, this.settlementWatch.root, this.navigation.root, this.soundControl.root);
+    this.root.append(this.deskBackground.root, this.frame, this.menu.overlay, this.toast.root, this.buyInView.root, this.personalSettings.root, this.bringOut.root, this.sound.root);
     if (this.mttReport) this.root.append(this.mttReport.dialog.root);
     if (this.report && this.history) this.root.append(this.report.root, this.history.root);
     this.root.append(this.gameRules.root, this.insuranceRules.root);
     if (this.emoji && this.seatEmoji) this.root.append(this.emoji.root, this.seatEmoji.root);
     this.root.append(this.playerInfo.root);
     this.root.append(this.confirmDialog.root);
-    if(options.records){this.tableTools=new TableToolsView(options.records,()=>void this.buyIn.open(0));this.root.append(this.tableTools.root);}
+    if(options.records){this.tableTools=new TableToolsView(options.records,()=>void this.buyIn.open(0));this.frame.append(this.tableTools.root);}
     const specialOperations = options.specialOperations ?? options.records;
     if (specialOperations && options.seating) {
       this.secondPcs = new AgreeSecondPcsView(specialOperations, options.seating, error => this.toast.show(error));
@@ -350,7 +352,7 @@ export class TableView {
       this.stage.append(this.squid.root);
       this.jackpot=new JackpotView(specialOperations.data,()=>options.records?.openJackpot?.(),()=>queueMicrotask(()=>{if(this.root.isConnected)this.resizeTable();}));
       this.stage.append(this.jackpot.root);
-      if(options.records){this.chat=new TableChatView(options.records,e=>this.toast.show(e));this.root.append(this.chat.button,this.chat.support,this.chat.dialog.root,this.chat.danmu.root);}
+      if(options.records){this.chat=new TableChatView(options.records,e=>this.toast.show(e));this.frame.append(this.chat.button,this.chat.support,this.chat.danmu.root);this.root.append(this.chat.dialog.root);}
       if(options.records?.data.mtt){this.mtt=new MttTableStateView(options.records,e=>this.toast.show(e),()=>this.refreshRoomInfo());this.stage.append(this.mtt.root);}
       this.mushroomBoom=new MushroomBoomView(specialOperations.data,this.stage);
       this.root.append(this.mushroomBoom.guide.surface.root);
@@ -365,6 +367,7 @@ export class TableView {
     this.bindings.bind({ table: this.data.info });
     this.resize = new ResizeObserver(() => this.relayout());
     this.resize.observe(this.root);
+    this.resize.observe(this.frame);
     this.resize.observe(this.viewport);
     this.entryObserver.observe(this.info);
     document.addEventListener('visibilitychange', this.onVisible);
@@ -420,6 +423,8 @@ export class TableView {
     }
     this.refreshRoomInfo();
     const controls=this.layout.controls(state,this.tableAppearance.betButtonSize/100);
+    // Remove old orientation overrides before the component restores base sizes.
+    this.applyLayoutStyles(this.controls.root,{},this.controlStyles);
     if(controls.scale!==undefined)this.controls.setScale?.(controls.scale);
     // Layout coordinates override the component's scaled default positions.
     this.applyLayoutStyles(this.controls.root,controls.styles,this.controlStyles);
@@ -429,27 +434,26 @@ export class TableView {
     const landscape = this.options.layout === 'auto' && box.width > box.height;
     const orientation=landscape?'landscape':'portrait';
     const orientationChanged=this.root.dataset.orientation!==orientation;
-    this.root.dataset.displayMode=window.matchMedia('(display-mode: standalone)').matches ||
-      (navigator as Navigator & {standalone?:boolean}).standalone===true ? 'standalone' : 'browser';
     this.root.dataset.orientation=orientation;
-    // Display-mode styles must apply before measuring the safe content frame.
-    const frameWidth = this.root.clientWidth, frameHeight = this.root.clientHeight;
+    // Orientation styles must apply before measuring the safe content frame.
+    const frameWidth = this.frame.clientWidth, frameHeight = this.frame.clientHeight;
     if (frameWidth <= 0 || frameHeight <= 0) return false;
+    const surfaceWidth = this.root.clientWidth, surfaceHeight = this.root.clientHeight;
     const pcScale = landscape ? desktopScale(frameWidth, frameHeight) : 1;
     this.root.style.setProperty('--mx-pc-scale',String(pcScale));
     this.root.style.setProperty('--mx-table-text-scale',String(this.tableAppearance.tableTextSize/100));
     if(orientationChanged)void this.refreshAppearance();
-    this.chat?.resize(frameWidth,frameHeight);
+    this.chat?.resize(surfaceWidth,surfaceHeight);
     this.root.style.setProperty('--mx-chat-unit',`${landscape?desktop.avatarSize/desktop.avatarDesignSize*pcScale:1/3}px`);
-    this.personalSettings.onFrameResize(frameWidth,frameHeight);
-    this.roomSettingsDialog?.onFrameResize(frameWidth,frameHeight);
-    this.mttReport?.onFrameResize(frameWidth,frameHeight);
-    this.report?.onFrameResize(frameWidth,frameHeight);
-    this.history?.onFrameResize(frameWidth,frameHeight);
-    this.playerInfo.onFrameResize(frameWidth,frameHeight);
-    this.emoji?.onFrameResize(frameWidth,frameHeight);
-    this.bringOut.onFrameResize(frameWidth,frameHeight);
-    this.buyInView.onFrameResize(frameWidth,frameHeight);
+    this.personalSettings.onFrameResize(surfaceWidth,surfaceHeight);
+    this.roomSettingsDialog?.onFrameResize(surfaceWidth,surfaceHeight);
+    this.mttReport?.onFrameResize(surfaceWidth,surfaceHeight);
+    this.report?.onFrameResize(surfaceWidth,surfaceHeight);
+    this.history?.onFrameResize(surfaceWidth,surfaceHeight);
+    this.playerInfo.onFrameResize(surfaceWidth,surfaceHeight);
+    this.emoji?.onFrameResize(surfaceWidth,surfaceHeight);
+    this.bringOut.onFrameResize(surfaceWidth,surfaceHeight);
+    this.buyInView.onFrameResize(surfaceWidth,surfaceHeight);
     const viewportBox=this.viewport.getBoundingClientRect();
     const { width, height } = viewportBox;
     if (width <= 0 || height <= 0) return false;
