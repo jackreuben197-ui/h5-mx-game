@@ -426,13 +426,16 @@ export class TableView {
   }
   private resizeTable(): boolean {
     const box = this.root.getBoundingClientRect();
-    const frameWidth = this.root.clientWidth, frameHeight = this.root.clientHeight;
-    if (frameWidth <= 0 || frameHeight <= 0) return false;
     const landscape = this.options.layout === 'auto' && box.width > box.height;
     const orientation=landscape?'landscape':'portrait';
     const orientationChanged=this.root.dataset.orientation!==orientation;
-    const pcScale = landscape ? desktopScale(frameWidth, frameHeight) : 1;
+    this.root.dataset.displayMode=window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as Navigator & {standalone?:boolean}).standalone===true ? 'standalone' : 'browser';
     this.root.dataset.orientation=orientation;
+    // Display-mode styles must apply before measuring the safe content frame.
+    const frameWidth = this.root.clientWidth, frameHeight = this.root.clientHeight;
+    if (frameWidth <= 0 || frameHeight <= 0) return false;
+    const pcScale = landscape ? desktopScale(frameWidth, frameHeight) : 1;
     this.root.style.setProperty('--mx-pc-scale',String(pcScale));
     this.root.style.setProperty('--mx-table-text-scale',String(this.tableAppearance.tableTextSize/100));
     if(orientationChanged)void this.refreshAppearance();

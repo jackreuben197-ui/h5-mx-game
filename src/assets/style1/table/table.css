@@ -3,6 +3,9 @@
 
 /* The border keeps grid tracks and absolute layers in the same safe content area. */
 .mx-table{background-origin:border-box;border:solid transparent;border-width:var(--mx-safe-top,env(safe-area-inset-top,0px)) var(--mx-safe-right,env(safe-area-inset-right,0px)) var(--mx-safe-bottom,env(safe-area-inset-bottom,0px)) var(--mx-safe-left,env(safe-area-inset-left,0px))}
+/* CC's home-screen original layout keeps the status-bar inset and extends its
+   seat frame to the screen bottom, with the menu reserved by the calculator. */
+.mx-table[data-table-layout=original][data-orientation=portrait][data-display-mode=standalone]{border-bottom-width:0}
 
 /* Navigation occupies its own grid track, outside the scaled CC stage. */
 .mx-table{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 72px 64px}

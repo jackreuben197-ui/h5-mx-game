@@ -1,3 +1,9 @@
+/* Keep original home-screen navigation on CC's full-width bottom edge. */
+.mx-table[data-table-layout=original][data-orientation=portrait][data-display-mode=standalone] > .mx-navigation[data-layout] {
+  width: 100%;
+  margin: 0;
+}
+
 /* Figma 11222:33287: the PC menu remains centered at the bottom. */
 .mx-game > .mx-table[data-orientation=landscape] {
   grid-template-columns: minmax(0, 1fr);
