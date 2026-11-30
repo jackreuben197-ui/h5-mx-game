@@ -42,7 +42,7 @@ export class LayoutOriginal implements TableLayout {
     this.suggest = landscape ? desktop.suggestScale : Math.min(1, Math.max(this.height / 2688, 0.85));
     const offset = this.suggest < 1 ? 20 : 100;
     this.seats.initWithContainer(
-      this.width > this.height ? this.width * 0.8 : this.width - 40,
+      this.width > this.height ? this.width * 0.8 : this.width - (this.id === 'original' ? 0 : 40),
       this.height - (this.landscape ? 0 : 200 * this.suggest) - offset * this.suggest,
       -offset * this.suggest,
     );
@@ -90,7 +90,7 @@ export class LayoutOriginal implements TableLayout {
       result.set(id, {
         betX, betY, betIconX, betAnchor,
         x: this.width / 2 + p.position.x,
-        y: -p.position.y + (position === SeatPosition.BottomMiddle ? 20 : 0),
+        y: -p.position.y + (this.id !== 'original' && position === SeatPosition.BottomMiddle ? 20 : 0),
         scale: p.scale,
         edge: mine?'bottom':left?'left':p.position.x>0?'right':'top',
         microphoneSide: p.position.x<0?'left':'right',
@@ -108,14 +108,7 @@ export class LayoutOriginal implements TableLayout {
     if(!this.landscape&&this.id==='original'){
       for(const [id,p] of result){
         // Original design uses the base avatar size.
-        // Original Figma leaves room above the top avatar and below the middle
-        // bets. Keep the CC seat arrangement, adjusting within its design unit.
-        const slot=(id-(state.mySeat||1)+state.seatCount)%state.seatCount;
-        const position=positions[slot];
-        const top=[SeatPosition.TopMiddle,SeatPosition.TopMiddleLeft,SeatPosition.TopMiddleRight].includes(position!);
-        const topClearance=220*Math.min(1,Math.max(0,(this.height/this.width-1.5)/.66));
-        p.y+=(top?topClearance:id===state.mySeat?-40:-60)*this.suggest;
-        if(id!==state.mySeat&&!top&&position!==SeatPosition.BottomMiddle){const radius=99.5*p.scale;p.x=p.x<this.width/2?(p.x+radius)/2:this.width-(this.width-p.x+radius)/2;}
+        // Keep CC's seat anchors; hand and bet styling remain independent.
         if(id===state.mySeat){
           p.cardScale*=1.1;p.cardsY=-184;
           // Short screens scale the avatar below the independent action buttons.
@@ -141,12 +134,25 @@ export class LayoutOriginal implements TableLayout {
     }
     if(!this.landscape){
       const bottomSeat=result.get(state.mySeat||1);
-      // The spectator's bottom seat also shows the nickname above the balance.
-      const popupBottom=state.mySeat?170:198;
-      if(bottomSeat)bottomSeat.y=Math.min(bottomSeat.y,(this.viewportBottom-2)/this.unit-popupBottom*bottomSeat.scale);
-      if(bottomSeat&&state.mySeat&&this.id==='original'){
-        const room=(this.viewportBottom-2)/this.unit-bottomSeat.y-152.5*bottomSeat.scale;
-        this.lowerHeroAvatar(bottomSeat,Math.max(0,Math.min(32*bottomSeat.scale,room)),0);
+      const menuTop=(this.viewportBottom-2)/this.unit;
+      if(bottomSeat&&this.id==='original'){
+        if(state.mySeat){
+          // Preserve the current hand/bet/dealer spacing from the avatar lowering,
+          // while the avatar itself follows CC's anchor. Only clip at navigation.
+          const handAnchor=Math.min(bottomSeat.y-20*this.suggest,menuTop-170*bottomSeat.scale);
+          const lift=Math.max(0,Math.min(32*bottomSeat.scale,menuTop-handAnchor-152.5*bottomSeat.scale));
+          bottomSeat.y=Math.min(bottomSeat.y,menuTop-152.5*bottomSeat.scale);
+          bottomSeat.controlsY=bottomSeat.y-lift;
+          bottomSeat.cardsY-=lift/bottomSeat.scale;
+          bottomSeat.betY-=lift/bottomSeat.scale;
+          bottomSeat.dealerY-=lift/bottomSeat.scale;
+        }else if(state.players.some(player=>player.seat===1)){
+          bottomSeat.y=Math.min(bottomSeat.y,menuTop-198*bottomSeat.scale);
+        }
+      }else if(bottomSeat){
+        // The spectator's bottom seat also shows the nickname above the balance.
+        const popupBottom=state.mySeat?170:198;
+        bottomSeat.y=Math.min(bottomSeat.y,menuTop-popupBottom*bottomSeat.scale);
       }
     }
     return result;

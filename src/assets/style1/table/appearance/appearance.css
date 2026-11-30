@@ -81,23 +81,23 @@
 
 .mx-table:not([data-table-layout=original]):not([data-orientation=landscape]){grid-template-rows:minmax(0,1fr) 0 44px}
 .mx-table:not([data-table-layout=original]):not([data-orientation=landscape]) .mx-seat-mine{--mx-seat-chip-top:var(--mx-hero-info-y,102px)}
-/* All layouts share the leave button and original gear artwork. */
+/* All layouts share the original Figma glass buttons, including their icon effects. */
 .mx-table-menu{
+  --mx-menu-unit:calc(var(--mx-menu-size) / var(--mx-TableMenuView-mx-menu-design-width));
   position:absolute;top:var(--mx-TableMenuView-mx-table-menu-top);left:var(--mx-TableMenuView-mx-table-menu-left);display:flex;gap:var(--mx-TableMenuView-mx-table-menu-gap);z-index:5;pointer-events:none;
   transform-origin:var(--mx-TableMenuView-mx-table-menu-transform-origin) var(--mx-TableMenuView-mx-table-menu-transform-origin-2);transform:scale(var(--mx-menu-scale,1)) translate(var(--mx-menu-left),var(--mx-menu-top));
 }
 .mx-menu-back,.mx-menu{
-  position:relative;inset:auto;display:block;flex:none;width:var(--mx-menu-size);height:var(--mx-menu-size);padding:var(--mx-TableMenuView-mx-menu-padding);
+  position:relative;inset:auto;display:block;flex:none;width:var(--mx-menu-size);height:calc(var(--mx-TableMenuView-mx-menu-design-height) * var(--mx-menu-unit));padding:var(--mx-TableMenuView-mx-menu-padding);
   border:0;background-color:transparent;color:white;pointer-events:auto;
+  border-radius:calc(var(--mx-TableMenuView-mx-menu-border-radius) * var(--mx-menu-unit));
+  backdrop-filter:blur(calc(var(--mx-TableMenuView-mx-menu-blur) * var(--mx-menu-unit)));
+  -webkit-backdrop-filter:blur(calc(var(--mx-TableMenuView-mx-menu-blur) * var(--mx-menu-unit)));
 }
-.mx-menu-back{
-  border:1px solid #ffffff40;border-radius:var(--mx-TableMenuView-mx-menu-border-radius);background:linear-gradient(135deg,#ffffff12,#0003);
-  box-shadow:inset 0 0 13px #ffffff25;
-}
-.mx-menu-back::before{
-  content:'';position:absolute;left:var(--mx-TableMenuView-mx-menu-back-left);top:var(--mx-TableMenuView-mx-menu-back-top);width:var(--mx-TableMenuView-mx-menu-back-width);height:var(--mx-TableMenuView-mx-menu-back-height);
-  box-sizing:border-box;border:solid #fff;border-width:0 0 6px 6px;
-  transform:translate(var(--mx-TableMenuView-mx-menu-back-transform),var(--mx-TableMenuView-mx-menu-back-transform-2)) rotate(var(--mx-TableMenuView-mx-menu-back-transform-3));pointer-events:none;
+.mx-menu-art{
+  position:absolute;left:calc(var(--mx-TableMenuView-mx-menu-art-left) * var(--mx-menu-unit));top:calc(var(--mx-TableMenuView-mx-menu-art-top) * var(--mx-menu-unit));
+  width:calc(var(--mx-TableMenuView-mx-menu-art-width) * var(--mx-menu-unit));height:calc(var(--mx-TableMenuView-mx-menu-art-height) * var(--mx-menu-unit));
+  background-repeat:no-repeat;pointer-events:none;
 }
 :is(.mx-menu-back,.mx-menu):focus-visible{outline:2px solid #fff;outline-offset:2px}
 .mx-menu-label{display:none}
@@ -137,8 +137,8 @@
 .mx-operation-fold>.mx-seat-timer[data-kind=action]::before{content:none}
 .mx-seat-timer-rounded .mx-seat-timer-texture{mask-image:none!important;-webkit-mask-image:none!important;background:transparent!important;border:10px solid var(--mx-countdown-color,#14fd00);border-radius:var(--mx-SeatCountdownView-mx-seat-timer-texture-border-radius);box-shadow:0 0 5px var(--mx-countdown-color,#14fd00)}
 
-/* Layout-specific card rhythm; initial table keeps CC/Figma fixed five-slot spacing. */
-.mx-table:not([data-table-layout=original]):not([data-orientation=landscape]) .mx-public-slot{left:var(--mx-card-centered-x)!important;--mx-public-spread-x:var(--mx-public-centered-spread)}
+/* Ring layouts keep the same five-card anchors from flop through river, like the original table. */
+.mx-table[data-table-layout=classic]:not([data-orientation=landscape]) .mx-public-slot{left:var(--mx-card-centered-x)!important;--mx-public-spread-x:var(--mx-public-centered-spread)}
 .mx-public-slot-empty{
   pointer-events:none;
   border-radius:var(--mx-PublicCardsView-mx-public-slot-empty-border-radius);
