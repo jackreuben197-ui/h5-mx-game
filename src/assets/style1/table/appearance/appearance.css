@@ -79,7 +79,6 @@
 .mx-personal-settings .mx-settings-reset{display:block;margin:calc(var(--mx-PersonalSettingsView-mx-settings-reset-margin) * var(--settings-unit)) calc(var(--mx-PersonalSettingsView-mx-settings-reset-margin-2) * var(--settings-unit)) var(--mx-PersonalSettingsView-mx-settings-reset-margin-3) auto;padding:var(--mx-PersonalSettingsView-mx-settings-reset-padding);border:0;background:none;font-size:calc(var(--mx-PersonalSettingsView-mx-settings-reset-font-size) * var(--settings-unit))}
 .mx-settings-system{grid-template-columns:calc(470 * var(--settings-unit));justify-content:start;padding-left:calc(47 * var(--settings-unit))}
 
-.mx-table:not([data-table-layout=original]):not([data-orientation=landscape])>.mx-table-frame{grid-template-rows:minmax(0,1fr) 0 44px}
 .mx-table:not([data-table-layout=original]):not([data-orientation=landscape]) .mx-seat-mine{--mx-seat-chip-top:var(--mx-hero-info-y,102px)}
 /* All layouts share the original Figma glass buttons, including their icon effects. */
 .mx-table-menu{
@@ -162,7 +161,6 @@
   border:.5px solid #f2f2f266;
   box-shadow:1px 1px 2px #0004,inset 0 0 2px #000,inset 1px .6px 4px #f2f2f233;
 }
-.mx-table[data-table-layout=classic]:not([data-orientation=landscape])>.mx-table-frame{grid-template-rows:minmax(0,1fr) 0 57px}
 .mx-table:not([data-orientation=landscape]) .mx-navigation{
   width:calc(var(--mx-NavigationView-mx-navigation-width) - var(--mx-NavigationView-mx-navigation-width-2));height:var(--mx-NavigationView-mx-navigation-height);margin-bottom:var(--mx-NavigationView-mx-navigation-margin-bottom);border-radius:var(--mx-NavigationView-mx-navigation-border-radius);padding-inline:var(--mx-NavigationView-mx-navigation-padding-inline);
 }
@@ -318,8 +316,8 @@
 .mx-table:is([data-table-layout=balanced],[data-table-layout=oval]):not([data-orientation=landscape]) .mx-seat:not(.mx-seat-mine) .mx-seat-win{min-height:113px;line-height:40px;row-gap:4px;padding:8px 4px}
 /* Keep the extra rise only for visible win cards; ordinary balances use their original spacing. */
 .mx-table:is([data-table-layout=balanced],[data-table-layout=oval]):not([data-orientation=landscape]) .mx-seat:has(.mx-seat-win:not([hidden])){--mx-seat-info-rise:calc(var(--mx-SeatIdentityView-ring-info-rise) * var(--mx-classic-seat-unit))}
-/* The result can cross the menu; normal seats retain their established stacking. */
-.mx-table[data-table-layout=classic] .mx-viewport:has(.mx-seat-mine .mx-seat-win:not([hidden])){z-index:8;overflow:visible;pointer-events:none}
+/* Results can cross the menu, including the bottom player while spectating. */
+.mx-table[data-table-layout=classic] .mx-viewport:has(.mx-seat-win:not([hidden])){z-index:8;overflow:visible;pointer-events:none}
 .mx-table[data-table-layout=classic]:not([data-orientation=landscape]) .mx-seat .mx-player-info{
  left:clamp(calc(-1 * var(--mx-seat-world-x) / var(--mx-seat-local-scale)),calc(-.5 * var(--mx-classic-chip-width)),calc((var(--mx-stage-local-width) - var(--mx-seat-world-x)) / var(--mx-seat-local-scale) - var(--mx-classic-chip-width)));
  width:var(--mx-classic-chip-width);

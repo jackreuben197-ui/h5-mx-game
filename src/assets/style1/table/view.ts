@@ -458,8 +458,9 @@ export class TableView {
     const { width, height } = viewportBox;
     if (width <= 0 || height <= 0) return false;
     const navigationBox=this.navigation.root.getBoundingClientRect();
-    // Portrait menus can paint into the safe area; their layout slot still anchors the table.
-    const navigationTop=landscape?navigationBox.top-viewportBox.top:this.navigation.root.offsetTop-this.viewport.offsetTop;
+    // Read the visible menu edge; the design gap stays constant as the frame grows.
+    const navigationGap=landscape?0:parseFloat(getComputedStyle(this.navigation.root).getPropertyValue('--mx-navigation-content-gap'))||0;
+    const navigationTop=navigationBox.top-viewportBox.top-navigationGap;
     const contentBottom=!navigationBox.height?height:Math.min(height,navigationTop);
     const navigationInset=navigationBox.height ? frameHeight-navigationTop : 0;
     this.root.style.setProperty('--mx-navigation-inset',`${navigationInset}px`);

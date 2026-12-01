@@ -4,9 +4,9 @@
 /* Dialogs and their masks use the full surface; only table content is inset. */
 .mx-table{background-origin:border-box;border:0 solid transparent}
 .mx-table-frame{position:absolute;inset:0;border:solid transparent;border-width:var(--mx-safe-top,env(safe-area-inset-top,0px)) var(--mx-safe-right,env(safe-area-inset-right,0px)) var(--mx-safe-bottom,env(safe-area-inset-bottom,0px)) var(--mx-safe-left,env(safe-area-inset-left,0px))}
-/* CC's original layout keeps the status-bar inset and extends its
-   seat frame to the screen bottom, with the menu reserved by the calculator. */
-.mx-table[data-table-layout=original][data-orientation=portrait]>.mx-table-frame{border-bottom-width:0}
+/* Portrait content and its menu share the full height below the status bar.
+   The measured menu edge reserves space for the local player's components. */
+.mx-table[data-orientation=portrait]>.mx-table-frame{border-bottom-width:0}
 
 /* Navigation occupies its own grid track, outside the scaled CC stage. */
 .mx-table-frame{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 72px 64px}

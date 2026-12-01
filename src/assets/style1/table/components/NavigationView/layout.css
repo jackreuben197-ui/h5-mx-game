@@ -1,7 +1,8 @@
-/* CC UIOtherBndings.bottom_btns is anchored to bottom=0, outside seat layout. */
-.mx-table[data-table-layout=original][data-orientation=portrait] > .mx-table-frame {
+/* Portrait menus share the full content frame instead of reserving a grid row. */
+.mx-table[data-orientation=portrait] > .mx-table-frame {
   grid-template-rows: minmax(0, 1fr) 0 0;
 }
+/* CC UIOtherBndings.bottom_btns is anchored to bottom=0. */
 .mx-table[data-table-layout=original][data-orientation=portrait] > .mx-table-frame > .mx-navigation[data-layout] {
   position: absolute;
   left: 0;
@@ -11,9 +12,14 @@
   margin: 0;
 }
 
-/* Modern portrait menus extend into the bottom safe area without moving seats. */
+/* Preserve the modern design's content gap while anchoring to the screen edge. */
 .mx-table:not([data-table-layout=original])[data-orientation=portrait] > .mx-table-frame > .mx-navigation[data-layout] {
-  translate: 0 calc(var(--mx-safe-bottom,env(safe-area-inset-bottom,0px)) + var(--mx-NavigationView-mx-navigation-margin-bottom));
+  --mx-navigation-content-gap: var(--mx-NavigationView-mx-navigation-margin-bottom);
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  translate: -50% 0;
+  margin: 0;
 }
 
 /* Figma 11222:33287: the PC menu remains centered at the bottom. */

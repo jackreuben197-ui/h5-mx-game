@@ -6,6 +6,7 @@ const browser = await chromium.launch({
   args: ['--mute-audio'],
 });
 const base = process.env.MX_AUDIT_BASE || 'http://127.0.0.1:4180';
+const layouts=(process.env.MX_AUDIT_LAYOUTS || 'original,classic,balanced,oval').split(',');
 const context = await browser.newContext({ isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
 const page = await context.newPage();
 const reference = await context.newPage();
@@ -45,7 +46,7 @@ async function snapshot(page) {
 const outer = [382, 580], inner = [951, 585];
 const sequence = [outer, inner, [669, 867], [669, 902], [594, 368], [382, 618], outer];
 try {
-  for (const layout of ['original', 'classic', 'balanced', 'oval']) {
+  for (const layout of layouts) {
     await size(page, ...outer);
     await enter(page, layout);
     const originalSeat = await page.locator('.mx-seat-mine').elementHandle();
@@ -130,7 +131,9 @@ try {
     assert.equal(viewport.y, insets.top);
     assert.equal(viewport.width, frame[0]-insets.left-insets.right);
     const nav = await page.locator('.mx-navigation').boundingBox();
-    assert.ok(nav.y+nav.height <= frame[1]-insets.bottom+1);
+    // Portrait menus extend to the screen edge; landscape retains its safe inset.
+    const menuBottom=frame[1]-(frame[0]>frame[1]?insets.bottom:0);
+    assert.ok(Math.abs(nav.y+nav.height-menuBottom)<1);
     assert.ok((await snapshot(page)).hittable);
   }
   if (process.env.MX_H5_AUDIT_BASE) {
