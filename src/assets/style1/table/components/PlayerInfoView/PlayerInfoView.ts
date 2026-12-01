@@ -30,6 +30,7 @@ export class PlayerInfoView {
   private profile?: PlayerProfile | null;
   private tab: 'data' | 'allin' | 'gift' = 'data';
   private generation = 0;
+  private refreshTimer?: ReturnType<typeof setTimeout>;
   private muted = false;
   private balance?: number;
   private offBalance?:()=>void;
@@ -45,6 +46,7 @@ export class PlayerInfoView {
   }
 
   async open(player: Player): Promise<void> {
+    clearTimeout(this.refreshTimer);
     const generation = ++this.generation;
     this.busy = false;
     this.player = player;
@@ -73,6 +75,29 @@ export class PlayerInfoView {
       if (generation === this.generation)
         this.dialog.status.textContent = error instanceof Error ? error.message : String(error);
     }
+    this.scheduleStatsRefresh(generation, player.userRid!);
+  }
+
+  private scheduleStatsRefresh(generation: number, rid: number): void {
+    if (generation !== this.generation || !this.records) return;
+    this.refreshTimer = setTimeout(async () => {
+      try {
+        if (!document.hidden && this.tab !== 'gift') {
+          const profile = await this.records!.playerProfile(rid);
+          if (generation !== this.generation) return;
+          if (profile?.stats) {
+            this.profile = profile;
+            this.dialog.status.textContent = '';
+            if (this.tab === 'data' || this.tab === 'allin') this.renderBody();
+          }
+        }
+      } catch (error) {
+        if (generation === this.generation) this.dialog.status.textContent = String(error);
+      } finally {
+        this.scheduleStatsRefresh(generation, rid);
+      }
+    }, 10000);
+
   }
 
   private isOther(): boolean { return !!this.records && !!this.player?.userRid && this.player.userRid !== this.records.userRID; }
@@ -323,6 +348,6 @@ export class PlayerInfoView {
     const scale = Math.min(config.layout.maxScale, width / config.layout.fitWidth, (height - 16) / config.layout.fitHeight);
     this.root.style.setProperty('--player-profile-unit', `${scale}px`);
   }
-  close(): void { this.offBalance?.();this.offBalance=undefined; ++this.generation; this.dialog.show(false); this.player = undefined; this.profile = undefined; this.confirmDialog?.close('player-admin'); this.dialog.panel.querySelector('.mx-player-profile-actions')?.remove(); this.dialog.status.textContent = ''; }
+  close(): void { clearTimeout(this.refreshTimer); this.offBalance?.();this.offBalance=undefined; ++this.generation; this.dialog.show(false); this.player = undefined; this.profile = undefined; this.confirmDialog?.close('player-admin'); this.dialog.panel.querySelector('.mx-player-profile-actions')?.remove(); this.dialog.status.textContent = ''; }
   destroy(): void { this.close(); this.dialog.destroy(); }
 }

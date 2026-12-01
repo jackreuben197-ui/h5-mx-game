@@ -235,8 +235,7 @@ export class RoomRecordsService implements RoomRecords {
     }
     playerProfile(userRID: number): Promise<PlayerProfile | null> {
         if (!Number.isSafeInteger(userRID) || userRID <= 0) return Promise.reject(new Error('无效玩家'));
-        const cached = this.profiles.get(userRID);
-        if (cached) return Promise.resolve(cached);
+        // Only the first paint uses cached profile data. Hand counts change while the room is active.
         const pending = this.profileTasks.get(userRID);
         if (pending) return pending;
         const task = this.loadProfiles([userRID]).then(profiles => profiles.get(userRID) ?? null).finally(() => { this.profileTasks.delete(userRID); });
