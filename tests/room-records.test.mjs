@@ -48,7 +48,7 @@ test('seat player profile uses CC combine API and keeps public info and All-in d
  const calls=c.httpCalls.filter(item=>item.url.endsWith('/misc/combine')&&item.body.api_list?.includes(24));
  const call=calls[0];
  assert.deepEqual(call.body.api_list,[24,25]);assert.ok(call.body.user_stats_by_user_rid_req.user_random_id.includes(105));
- assert.ok(calls.length >= 1);
+ assert.equal(calls.length,1,'opening the cached player must reuse the entry request');
  assert.equal(c.records.peekPlayerProfile(105),profile);
  assert.equal(call.body.user_stats_by_user_rid_req.room_id,1001);
  assert.equal(c.updates.length,0,'opening public information must not redraw the table');
@@ -87,18 +87,6 @@ test('combine array statistics reach the player profile cache with MTT podium da
  assert.deepEqual(profile.stats.mtt_room_data,podium);
  assert.equal(profile.stats.room_data.total_hand,51);
  assert.equal(c.records.peekPlayerProfile(105),profile);
-});
-test('reopening a player fetches the latest hand count and shares an outstanding request',async t=>{
- const stats={user_random_id:105,room_data:{total_hand:10}};
- const c=await setup(t,{user_stats_by_user_rid_resp:[stats]});
- const profile=await c.records.playerProfile(105);
- assert.equal(profile.stats.room_data.total_hand,10);
- stats.room_data.total_hand=11;
- const before=c.httpCalls.length;
- const [a,b]=await Promise.all([c.records.playerProfile(105),c.records.playerProfile(105)]);
- assert.equal(c.httpCalls.length,before+1);
- assert.equal(a.stats.room_data.total_hand,11);
- assert.equal(a,b);
 });
 test('batch profile matching also reads a user id outside the wrapped statistics data',async t=>{
  const c=await setup(t,{user_info_by_rid_resp:[{random_num:104,nick_name:'自己'},{random_num:105,nick_name:'好友'}],user_stats_by_user_rid_resp:[{user_random_id:104,data:{mtt_room_data:[{frist_times:2}]}},{user_random_id:105,data:{mtt_room_data:[{frist_times:9}]}}]});
