@@ -8,6 +8,7 @@ import { GameplayChatPropType } from '../../../../../logic/GameplayChatPropType.
 import { EmojiPropRules } from '../../../../../logic/EmojiPropRules.js';
 import { i18nMgr } from '../../../../../i18n/i18nMgr.js';
 import { StringHelper } from '../../../../../logic/StringHelper.js';
+import { playerProfileMetrics } from '../../../../../logic/PlayerProfileStats.js';
 import { SpriteAtlas } from '../../SpriteAtlas.js';
 import { element } from '../../dom.js';
 import { RecordDialogView } from '../RecordDialogView/RecordDialogView.js';
@@ -85,11 +86,9 @@ export class PlayerInfoView {
         if (!document.hidden && this.tab !== 'gift') {
           const profile = await this.records!.playerProfile(rid);
           if (generation !== this.generation) return;
-          if (profile?.stats) {
-            this.profile = profile;
-            this.dialog.status.textContent = '';
-            if (this.tab === 'data' || this.tab === 'allin') this.renderBody();
-          }
+          this.profile = profile;
+          this.dialog.status.textContent = profile?.stats ? '' : t('MX_NoData', '暂无数据');
+          if (this.tab === 'data' || this.tab === 'allin') this.renderBody();
         }
       } catch (error) {
         if (generation === this.generation) this.dialog.status.textContent = String(error);
@@ -214,26 +213,34 @@ export class PlayerInfoView {
       gift.append(choices); body.append(gift); return;
     }
     if (this.tab === 'data') {
-      const room = stats?.room_data;
+      const metrics = playerProfileMetrics(stats);
       const podium = stats?.mtt_room_data;
-      const values: Array<[string, string]> = this.root.dataset.game === 'mtt' ? [
+      const isMtt = this.root.dataset.game === 'mtt';
+      const values: Array<[string, string]> = isMtt ? [
         [t('UIData_YGvXd5iXr_006','冠军'), podium ? String(podium.frist_times ?? 0) : '—'],
         [t('UIData_YGvXd5iXr_007','亚军'), podium ? String(podium.second_times ?? 0) : '—'],
         [t('UIData_YGvXd5iXr_008','季军'), podium ? String(podium.third_times ?? 0) : '—'],
         [t('UIData_YGvXd5iXr_005','参赛次数'), podium ? String(podium.play_times ?? 0) : '—'],
         [t('UITexasInfo_wincount','获奖次数'), podium ? String(podium.win_times ?? 0) : '—'],
       ] : [
-        [t('UITexasInfo_games', '总局数'), room ? String(room.total_game_cnt || 0) : '—'],
-        [t('UITexasInfo_allhands', '总手数'), room ? String(room.total_hand || 0) : '—'],
-        [t('UITexasInfo_poolwin', '入池胜率'), room ? `${room.wins || 0}%` : '—'],
-        ['VPIP', room ? `${room.vpip || 0}%` : '—'],
-        ['PFR', room ? `${room.prf || 0}%` : '—'],
-        [t('UIPlayerInfo_TablePoolRate', '本桌入池率'), stats ? `${((Number(stats.pool_rate || 0) / 1000) * 100).toFixed(0)}%` : '—'],
+        [t('UITexasInfo_games', '总局数'), metrics.totalGames],
+        [t('UITexasInfo_allhands', '总手数'), metrics.totalHands],
+        [t('UIPlayerInfo_TotalDuration', t('MX_TotalDuration', '总时长')), metrics.totalDuration],
+        [t('UIPlayerInfo_LongVpipRate', t('MX_LongVpipRate', '长牌入池率')), metrics.longVpip],
+        [t('UIPlayerInfo_ShortVpipRate', t('MX_ShortVpipRate', '短牌入池率')), metrics.shortVpip],
+        [t('UITexasInfo_flop', '翻前加注率'), metrics.preflopRaise],
+        ['AF', metrics.aggressionFactor],
+        [t('UITexasInfo_poolwin', '入池胜率'), metrics.wins],
+        [t('UIPlayerInfo_TablePoolRate', '本桌入池率'), metrics.tableVpip],
+        [t('UIPlayerInfo_FoldRate', t('MX_FoldRate', '弃牌率')), metrics.fold],
+        [t('adaptation10317', '摊牌率'), metrics.showdown],
+        [t('UIClub_Text39', '摊牌胜率'), metrics.showdownWin],
       ];
       const grid = element('div', 'mx-player-profile-grid');
       for (const [label, value] of values) {
         const item = element('div', 'mx-player-profile-stat');
-        item.append(element('span', '', label), element('strong', '', value));
+        const name = element('span', '', label), number = element('strong', '', value);
+        item.append(...(isMtt ? [name, number] : [number, name]));
         grid.append(item);
       }
       body.append(grid,element('p','mx-player-profile-period',()=>t('MX_PlayerStatsPeriod','仅展示近60天数据')));

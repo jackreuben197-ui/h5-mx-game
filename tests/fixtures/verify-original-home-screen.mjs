@@ -67,6 +67,8 @@ try {
           };
         });
         const key = `${layout}/${scene}`;
+        assert.equal(actual.navigationHittable, true, `${key}: menu must remain clickable inside the bottom safe area`);
+        near(actual.navigation[1]+actual.navigation[3],852,`${key}: menu reaches the screen bottom`);
         if (mode === 'browser') baseline.set(key, actual);
         else {
           const old = baseline.get(key);
@@ -80,7 +82,6 @@ try {
         if (layout === 'original') {
           assert.equal(actual.borderBottom, '0px');
           assert.equal(actual.navigationPosition, 'absolute');
-          assert.equal(actual.navigationHittable, true, `${key}: menu must not be clipped by the safe frame`);
           const navigation = [0, 798, 393, 54];
           actual.navigation.forEach((v, i) => near(v, navigation[i], `${key}: navigation`));
           const viewport = [0, 59, 393, 793];

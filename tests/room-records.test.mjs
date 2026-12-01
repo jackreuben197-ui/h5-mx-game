@@ -105,6 +105,28 @@ test('batch profile matching also reads a user id outside the wrapped statistics
  assert.equal((await c.records.playerProfile(104)).stats.mtt_room_data.frist_times,2);
  assert.equal((await c.records.playerProfile(105)).stats.mtt_room_data.frist_times,9);
 });
+test('profile requests keep the current table game, deck, source and currency filters',async t=>{
+ const c=await setup(t,{user_stats_by_user_rid_resp:[{user_random_id:105,room_data:{long_vpip_rate:25,short_vpip_rate:null,aggression_factor:1}}]});
+ await c.records.playerProfile(105);
+ for(const [gameType,pokerType] of [[0,0],[1,0],[2,1],[3,2]]){
+  Object.assign(c.records.data.record,{gameType,pokerType,originType:2,goldType:1});
+  const profile=await c.records.playerProfile(105);
+  assert.deepEqual(c.httpCalls.findLast(call=>call.body.api_list?.includes(25)).body.user_stats_by_user_rid_req,{user_random_id:[105],room_id:1001,game_type:gameType,poker_type:pokerType,origin_type:2,gold_type:1});
+  assert.equal(profile.stats.room_data.long_vpip_rate,25);
+  assert.equal(profile.stats.room_data.short_vpip_rate,null);
+ }
+});
+test('missing players never inherit another player or unkeyed statistics and clear stale cache',async t=>{
+ const response={user_stats_by_user_rid_resp:[{user_random_id:105,room_data:{total_hand:10}}]};
+ const c=await setup(t,response);
+ assert.equal((await c.records.playerProfile(105)).stats.room_data.total_hand,10);
+ response.user_stats_by_user_rid_resp=[{user_random_id:104,room_data:{total_hand:999}},{room_data:{total_hand:888}}];
+ assert.equal(await c.records.playerProfile(105),null);
+ assert.equal(c.records.peekPlayerProfile(105),undefined);
+ response.user_info_by_rid_resp=[{random_num:105,nick_name:'好友'}];
+ const profile=await c.records.playerProfile(105);
+ assert.equal(profile.basic.nick_name,'好友');assert.equal(profile.stats,undefined);
+});
 test('Roomers travels through H5 bridge and updates only room-scoped report events',async t=>{
  const c=await setup(t),other=new ProtocolRoomData();let own=0,foreign=0;
  c.host.roomData.report.on(ReportData.PLAYERS_CHANGE,()=>own++);other.report.on(ReportData.PLAYERS_CHANGE,()=>foreign++);

@@ -171,7 +171,9 @@ export class LayoutOriginal implements TableLayout {
     const l=this;
     const scale=l.suggest*(dual?.85:1)*(this.id==='original'?1.4:1);
     const gap=176*scale*boardSize+24;
-    const center=dual?l.height*.45:l.height/2;
+    // Leave room for the middle side seats' bets without entering the
+    // original quick-bet arc below the board group.
+    const center=l.height*(dual?.48:.525);
     // The original Figma places the middle group below the top player's
     // nameplate. Keep that space even when Jackpot is disabled.
     const infoFont=l.height/l.width<1.5?28:38;
@@ -201,22 +203,40 @@ export class LayoutOriginal implements TableLayout {
     const scale=this.id==='original'?137/137*(this.width*this.unit/1242)*buttonSize:own.scale*this.unit*buttonSize;
     let sideOffset=78*this.width*this.unit/440;
     if(this.id==='original')sideOffset+=this.handButtonOutset(state,own);
-    const raiseStyles:Record<string,string>={};
+    const originalStyles:Record<string,string>={};
     if(this.id==='original'){
       // Reserve the amount bubble above the track when confirmation stays on the raise entry.
       const bubbleAboveTrack=(502.108-833/2)*scale;
       const trackBottom=top+28-(200+137*.85)*scale;
       const trackHeight=Math.min(833*scale,Math.max(1,trackBottom-bubbleAboveTrack-154*scale/2-8));
-      raiseStyles['--mx-original-raise-height']=`${trackHeight}px`;
-      raiseStyles['--mx-original-raise-info-offset']=`${trackHeight/2+bubbleAboveTrack}px`;
+      originalStyles['--mx-original-raise-height']=`${trackHeight}px`;
+      originalStyles['--mx-original-raise-info-offset']=`${trackHeight/2+bubbleAboveTrack}px`;
+      // CC's BetButtonContainer follows the bottom seat's scale, rather than
+      // the 1242px main-button reference. Its operation anchor is 210 above
+      // that seat; MX's main-button anchor is 164 above it.
+      const quickScale=own.scale*this.unit*buttonSize;
+      const quickLift=(210-164)*own.scale*this.unit;
+      Object.assign(originalStyles,{
+        '--mx-op-quick-width':`${144*quickScale}px`,'--mx-op-quick-height':`${143*quickScale}px`,
+        '--mx-op-quick-font':`${20*quickScale}px`,'--mx-op-quick-ratio-font':`${40*quickScale}px`,
+        '--mx-op-quick-value-font':`${34*quickScale}px`,
+      });
+      const quickPoints:Record<number,readonly [number,number][]>={
+        3:[[-245,330],[0,395],[245,330]],
+        5:[[-335,220],[-190,370],[0,380],[190,370],[335,220]],
+      };
+      for(const [count,points] of Object.entries(quickPoints))for(const [index,[x,y]] of points.entries()){
+        originalStyles[`--mx-quick-${count}-${index}-x`]=`${x*quickScale}px`;
+        originalStyles[`--mx-quick-${count}-${index}-y`]=`${y*quickScale+quickLift}px`;
+      }
     }
     return {scale,styles:{
-      ...raiseStyles,
       top:`${top}px`, '--mx-operation-row-y':`${top}px`,
       '--mx-op-fold-x':`${-sideOffset}px`,'--mx-op-main-x':`${sideOffset}px`,
       '--mx-quick-5-0-x':`${-325*scale}px`,'--mx-quick-5-4-x':`${325*scale}px`,
       '--mx-quick-5-2-y':`${380*scale}px`,
       '--mx-raise-center-y':`${(controlsY-910*own.scale)*this.unit}px`,
+      ...originalStyles,
     }};
   }
 }

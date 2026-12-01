@@ -458,8 +458,10 @@ export class TableView {
     const { width, height } = viewportBox;
     if (width <= 0 || height <= 0) return false;
     const navigationBox=this.navigation.root.getBoundingClientRect();
-    const contentBottom=!navigationBox.height?height:Math.min(height,navigationBox.top-viewportBox.top);
-    const navigationInset=navigationBox.height ? viewportBox.top+frameHeight-navigationBox.top : 0;
+    // Portrait menus can paint into the safe area; their layout slot still anchors the table.
+    const navigationTop=landscape?navigationBox.top-viewportBox.top:this.navigation.root.offsetTop-this.viewport.offsetTop;
+    const contentBottom=!navigationBox.height?height:Math.min(height,navigationTop);
+    const navigationInset=navigationBox.height ? frameHeight-navigationTop : 0;
     this.root.style.setProperty('--mx-navigation-inset',`${navigationInset}px`);
     this.layout.resize(width, landscape ? height : frameHeight, landscape, contentBottom);
     this.root.style.setProperty('--mx-mic-reference-scale',String(Math.min(width/440,frameHeight/782)/this.layout.unit));

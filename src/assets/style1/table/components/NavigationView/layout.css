@@ -11,6 +11,11 @@
   margin: 0;
 }
 
+/* Modern portrait menus extend into the bottom safe area without moving seats. */
+.mx-table:not([data-table-layout=original])[data-orientation=portrait] > .mx-table-frame > .mx-navigation[data-layout] {
+  translate: 0 calc(var(--mx-safe-bottom,env(safe-area-inset-bottom,0px)) + var(--mx-NavigationView-mx-navigation-margin-bottom));
+}
+
 /* Figma 11222:33287: the PC menu remains centered at the bottom. */
 .mx-game > .mx-table[data-orientation=landscape] > .mx-table-frame {
   grid-template-columns: minmax(0, 1fr);
