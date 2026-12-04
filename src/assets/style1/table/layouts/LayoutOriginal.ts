@@ -227,7 +227,12 @@ export class LayoutOriginal implements TableLayout {
       };
       for(const [count,points] of Object.entries(quickPoints))for(const [index,[x,y]] of points.entries()){
         originalStyles[`--mx-quick-${count}-${index}-x`]=`${x*quickScale}px`;
-        originalStyles[`--mx-quick-${count}-${index}-y`]=`${y*quickScale+quickLift}px`;
+        // Wide portrait and short split windows shrink seats independently of
+        // the main buttons. Keep central quick bets above the raise hit area.
+        const halfWidths=(137*scale+144*quickScale)/2;
+        const clearRaise=Math.abs(x*quickScale)<halfWidths
+          ? 200*scale+(137*scale+143*quickScale)/2+4 : 0;
+        originalStyles[`--mx-quick-${count}-${index}-y`]=`${Math.max(y*quickScale+quickLift,clearRaise)}px`;
       }
     }
     return {scale,styles:{
