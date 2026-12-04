@@ -482,12 +482,17 @@ export class TableView {
     this.mtt?.resize(l.width,l.height,l.suggest);
     queueMicrotask(()=>this.mushroomBoom?.mushroom.resize());
     this.toast.setScale(l.unit);
+    // Layout zoom lets WebKit allocate composited surfaces at the displayed size.
+    // A transform-only 1440px stage can retain full design-size, device-scale
+    // backings for overlapping seats and feature layers on iOS.
+    const layoutZoom = typeof CSS !== 'undefined' && CSS.supports('zoom', '1');
     Object.assign(this.stage.style, {
       left: '0px',
       top: '0px',
       width: `${l.width}px`,
       height: `${l.height}px`,
-      transform: `scale(${l.unit})`,
+      zoom: layoutZoom ? String(l.unit) : '',
+      transform: layoutZoom ? 'none' : `scale(${l.unit})`,
     });
     const content=l.content({dual:!!this.data.info.snapshot?.secondCommunity?.length,
       boardSize:this.tableAppearance.publicCardSize/100,jackpotHeight:this.jackpot?.extraHeight??0,textSize:this.tableAppearance.tableTextSize/100});

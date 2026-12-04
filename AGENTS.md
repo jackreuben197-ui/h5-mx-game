@@ -32,6 +32,7 @@
 ## 布局坐标与本人区域
 
 - H5 联调和发布入口共用自适应宿主，高度读取 H5 的 `--app-viewport-height`，与旧版桌面模式采用的 `screen.height` 一致，不用 `100dvh` 覆盖已提供的整屏高度。牌桌按实际容器宽高切换横竖屏，尺寸变化或恢复可见时重排并保留当前操作和手牌。折叠屏复测见 `docs/foldable-adaptation.md`。
+- 牌桌设计画布优先通过 CSS `zoom` 应用 `layout.unit`，不支持时回退 `transform: scale()`；避免 iOS WebKit 为整屏重叠层按 1440px 设计尺寸和设备像素密度分配 backing。组件仍使用原设计坐标，屏幕边界经 `getBoundingClientRect()` 读取。`home-screen-audit.html?scaling=transform` 可冷启动对照旧缩放方式。倒计时遮罩使用独立小图，角度按配置步数缓存，光点仍逐帧跟随服务端截止时间。
 - `.mx-table` 是覆盖整屏的弹窗和遮罩表面，`.mx-table-frame` 只为牌桌内容、按钮及输入定位保留安全区。弹窗直接挂载整屏表面，边缘面板按 CC 的 `max(设计顶部距离,安全区顶部)` 定位并延伸到屏幕底边，不再扣除牌桌的安全区。聊天仅在键盘打开时按 visual viewport 限高，键盘恢复后释放该限制。宿主高度差异、遮罩安全区像素、面板边界及键盘恢复见 `tests/fixtures/verify-safe-area-surfaces.mjs`。
 
 - 座位规则按显示槽判断，适用于换座和旁观；底部中央显示槽与本人身份分开处理。本人入座后持续使用头像、手牌、实时牌型和余额布局，不随当前行动者切换为对手布局。
