@@ -111,7 +111,7 @@ interface CareerMetric {
   value: string
 }
 
-type CareerMenuIconName = 'record' | 'mtt' | 'cowboy' | 'mahjong' | 'data'
+type CareerMenuIconName = 'record' | 'mtt' | 'cowboy' | 'mahjong' | 'data' | 'report'
 
 interface CareerMenuItem {
   key: string
@@ -153,6 +153,7 @@ const menuList: CareerMenuItem[] = [
   //   icon: 'mahjong',
   // },
   { key: 'data', label: t('adaptation10124'), icon: 'data', route: '/mine/career/club/data' },
+  { key: 'report', label: t('UITribeReport_History'), icon: 'report', route: '/mine/career/club/reports' },
 ]
 
 function selectGameTab(tab: string): void {

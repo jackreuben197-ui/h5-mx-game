@@ -45,6 +45,15 @@ test('staged release uses the original H5 sibling runtime instead of the older i
   }
 });
 
+test('an embedded H5 checkout resolves the shared workspace language source', async t => {
+  const { shell, stage, local, target } = fixture(t);
+  const embedded = join(dirname(shell), 'h5-mx-game/deps/h5-game');
+  write(join(embedded, 'src/Report.vue'), `<span>{{ t('${key}') }}</span>`);
+  write(local, runtime(labels));
+  assert.equal(await prepareReleaseI18n(embedded, stage), local);
+  assert.equal(readFileSync(target, 'utf8'), readFileSync(local, 'utf8'));
+});
+
 test('a checkout without a sibling runtime uses its installed shared package', async t => {
   const { shell, stage, installed, target } = fixture(t);
   write(installed, runtime(labels));

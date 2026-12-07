@@ -52,8 +52,13 @@ function onDialogClose(): void {
 
 <template>
   <GameDialog
-    :class="{ 'game-panel-dialog': !showH5Bg, 'notification-dialog': !noNotificationDialog }"
+    :class="{
+      'game-panel-dialog': !showH5Bg,
+      'game-dialog--table-glass': !showH5Bg && renderedPanel?.panelType === 'safetyGuard',
+      'notification-dialog': !noNotificationDialog,
+    }"
     :show="visible"
+    :dialog-width="renderedPanel?.panelType === 'safetyGuard' ? '8.107rem' : undefined"
     :title="title"
     :show-footer="false"
     :show-confirm-button="false"
