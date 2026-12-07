@@ -86,7 +86,7 @@ mountMxGame(hostDiv, {
 
 ## 外壳与配置边界
 
-`deps/h5-game` 是外部系统，原样使用，不修改源码或 `.env`。`release:web-mobile` 可在临时副本中组合外壳与 MX 为静态发布目录，不改外壳源码；生成的入口在独立 DIV 上调用 `mountMxGame`，双工消息全走 bridge。
+H5 在同级独立 `../h5-game` 仓库维护，开发和发布也可通过 `MX_H5_ROOT` 指定其他工作区。旧的 `deps/h5-game` 已取消 MX 跟踪并忽略，不作为默认回退来源。H5 需求只在其独立仓库提交，MX 适配不修改外壳源码或 `.env`。`release:web-mobile` 在临时副本中组合外壳与 MX 为静态发布目录；生成的入口在独立 DIV 上调用 `mountMxGame`，双工消息全走 bridge。
 
 只有 HTTP 在 MX 内直连。地址和超时放在 `src/config/HttpConfig.ts`，`HttpClient` 默认读取该配置，凭据仍来自外壳同步的登录上下文。WS 不配置地址、不创建连接，发包使用 `wsSend`，回包监听 `wsMessage`，重连恢复监听 `wsReconnected`。
 

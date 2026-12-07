@@ -27,7 +27,7 @@
 - 短音效默认按组生成 MP3/128kbps 音频包。`mediaPacks.maxClipSeconds` 默认 5 秒，包含阈值；长音频、循环音频、`pack:false` 或单文件超出解码预算时保留独立文件。构建依赖 ffmpeg/ffprobe，并校验片段时间轴。
 - 生产短音效由 `AudioSpritePlayer` 缓存 `AudioBuffer`；独立音频使用 `HTMLAudioElement`，不进入整包解码缓存。停止、隐藏或销毁时释放播放实例。BGM 独立加载，表情和道具保留各自音频链路；dev 音频均使用原文件。
 - 视频采用独立文件与 `VideoClipView`/`MediaElementSegment` 秒级片段，不做拼接转码，也不将 WebRTC 摄像头流混入静态资源包。
-- `deps/h5-game` 是 MX 跟踪的源码副本，不是有效子模块。发布来源通过 `releaseSource` 区分独立仓库、内置副本和无 Git 目录；只有独立仓库使用自身提交号，不将上层 MX 提交号作为 H5 版本。
+- H5 在独立仓库维护；开发和发布通过 `scripts/h5-workspace.mjs` 统一默认读取同级 `../h5-game`，支持 `MX_H5_ROOT` 指定其他工作区，缺少依赖时直接报错。旧的 `deps/h5-game` 已从 MX Git 索引移除并加入忽略规则，本地文件可保留；不再向副本复制 H5 改动，也不将其作为默认构建回退。H5 改动只在 H5 仓库提交。发布来源通过 `releaseSource` 记录实际 H5 仓库自身提交号。
 
 ## 布局坐标与本人区域
 
@@ -175,7 +175,7 @@
 | 引用 | 作用与约束 | 当前记录（仅定位参考） |
 | --- | --- | --- |
 | h5-cc-game | 业务逻辑、协议、prefab、设计资源和动画的核对基准；只读参考 | 旧机器 `/Users/magicd/repos/github/h5-cc-game` |
-| h5-game | 外部 Vue 大厅、登录、HTTP/WS 外壳及 bridge 宿主；原样使用，不改源码和环境配置 | MX 跟踪的 `deps/h5-game` 源码副本；上游 `git@github.com:soolary/h5-game.git`。不是有效 submodule，历史提交不能代表当前副本版本 |
+| h5-game | 外部 Vue 大厅、登录、HTTP/WS 外壳及 bridge 宿主；H5 需求在其独立仓库维护，MX 适配不改外壳源码和环境配置 | 同级独立 `../h5-game`，或 `MX_H5_ROOT` 指定的工作区；上游 `git@github.com:soolary/h5-game.git`。旧 `deps/h5-game` 不再由 MX 跟踪或默认使用 |
 | h5-cc-i18n | 正式多语言词库；沿用其 key、locale 与运行时 | `@silenthill/h5-cc-i18n`，`github:guysoup027/h5-cc-i18n#46f6c805dd2144e0c7fb8b7bd9486f3ed8edc437` |
 | agreement-web | protobuf 协议、Code/Def、消息编解码 | `@silenthill/agreement-web`，`git+ssh://git@github.com/kingofake/agreement-web.git#921be247732066cdae55477ce3a81c29fbbb6b6c` |
 | h5-cc-bridge | 外壳侧桥接依赖；MX 通过自己的 HostTransport 适配现有契约 | H5 package.json 引用 `@silenthill/h5-cc-bridge` / `github:soolary/h5-cc-bridge#main`，不是 MX 新建 WS 的理由 |

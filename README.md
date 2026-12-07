@@ -50,7 +50,7 @@ npm run build
 
 ### 单命令联调（补充）
 
-先为 H5 按锁文件安装依赖，再从 MX 仓库运行。默认优先使用已安装依赖的同级 `../h5-game`，否则使用 `deps/h5-game`；显式 `MX_H5_ROOT` 优先：
+先将独立 H5 仓库放在同级 `../h5-game`，并在 H5 中按锁文件安装依赖，再从 MX 仓库运行。开发和发布统一默认使用这份独立仓库；显式 `MX_H5_ROOT` 优先。缺少 H5 或依赖时会提示错误，不再自动回退到旧副本：
 
 ```sh
 npm run dev:h5
@@ -73,7 +73,7 @@ const game = mountMxGame(containerDiv, { layout: 'portrait' });
 
 ## 外部系统与数据流程
 
-- `deps/h5-game` 为仓库内跟踪的外部 H5 源码副本（不是 submodule），负责登录、导航、WS 及双工 bridge；不要修改其源码来适配 MX。
+- H5 是独立的外部仓库，负责登录、导航、WS 及双工 bridge；H5 源码改动只在 H5 仓库提交。旧的 `deps/h5-game` 已取消 MX 跟踪并加入忽略规则，本机可保留旧文件，不作为默认构建来源。MX 适配通过自身的挂载入口和 bridge 完成。
 - MX 只有 HTTP 直连配置：`src/config/HttpConfig.ts`，当前为测试环境。WS 不配置地址、不直接连接。
 - H5 挂载 → MX 隐藏预加载/ccReady → h5Ready/ccAck → enterTable → 等资源加载 → Rooms/EnterRoom → 数据驱动 UI。
 - WS 增量经 `net/messages/texas/TexasMessageHandler.ts` 的 switch 和原名消息函数更新数据，再由定向装饰器绑定刷新组件。重连 SyncEnter 静态恢复，不重复播放发牌。
@@ -155,7 +155,7 @@ npm run release:web-mobile
 
 输出 `dist/web-mobile/`，包含真实 H5 登录/大厅、bridge、MX 牌桌和所有构建资源，可将**目录内全部内容**作为 `cocos_release/web-mobile/` 的新版本部署；不需要运行 Node/Vite 开发服务。不要用演示入口 `dist/index.html` 替代。
 
-默认从 `deps/h5-game` 读取外壳（需预先按该目录锁文件安装依赖）。如需使用另一个现有 H5 副本：
+默认从同级独立 `../h5-game` 仓库读取外壳（需预先按其锁文件安装依赖），与 `dev:h5` 及外层发布脚本保持一致。H5 更新提交到自身仓库即可，无需复制到 MX 或更新子模块指针。如需使用另一个现有 H5 工作区：
 
 ```sh
 MX_H5_ROOT=/absolute/path/to/h5-game npm run release:web-mobile

@@ -3,6 +3,9 @@ dist/
 .test-build/
 .DS_Store
 
+# H5 is maintained in its independent sibling repository.
+/deps/h5-game/
+
 # Historical visual QA screenshots
 docs/qa/
 
