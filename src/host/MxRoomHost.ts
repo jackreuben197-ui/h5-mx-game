@@ -5,6 +5,7 @@ import { RoomPanelCache } from '../logic/RoomPanelCache.js';
 import type { BuyInWallet } from '../core/Seating.js';
 import { MttRoomLifecycle } from '../logic/MttRoomLifecycle.js';
 import { EnterRoomRequest } from '../net/requests/EnterRoomRequest.js';
+import { CPErrorCode } from '../i18n/CPErrorCode.js';
 import { TableSettingNewLabels } from '../logic/TableSettingNewLabels.js';
 import { GameplayTableSettingData } from '../data/GameplayTableSettingData.js';
 import { GuestSitdownFlow, SeatLoginRequired } from '../logic/GuestSitdownFlow.js';
@@ -174,7 +175,12 @@ export class MxRoomHost implements RoomHost {
     void this.runtime.load().catch(() => undefined);
     this.http = new HttpClient(() => this.session.token, options.http);
     this.diamonds=new DiamondModel(async type=>{const result=await this.http.request<{data?:unknown}>('/api/config/diamond/config',{config_type:type});return result?.data??result;});
-    this.client = new ProtocolClient(transport, () => this.session.token, options.timeoutMs);
+    this.client = new ProtocolClient(transport, () => this.session.token, options.timeoutMs, body => {
+      const error = this.pb?.ServerMessageError.deserializeBinary(body).toObject();
+      return new Error(error
+        ? CPErrorCode.ServerErrorDescription(error.status) || error.message || `服务端拒绝房间请求（${error.status}）`
+        : '服务端拒绝房间请求（99）');
+    });
     this.off.push(this.client.subscribe((packet) => this.receive(packet)));
     this.off.push(this.client.onError((error) => this.recover(error)));
     this.off.push(
@@ -220,19 +226,19 @@ export class MxRoomHost implements RoomHost {
       this.records=new RoomRecordsService(this.roomData,c.target,this.session.userRID,this.client,this.pb,this.http,c.signal,this.transport,{global:this.globalConfig,diamonds:this.diamonds,privateUc:this.privateUc},this.session);
     return this.records;
   }
-  private warmRoomPanels(context: RoomContext, refreshProps = false): void {
+  private warmRoomPanels(context: RoomContext, refreshPanels = false): void {
     if (this.current !== context || context.signal.aborted || !context.entered) return;
     void this.getRecords()?.jackpotFeature.preload();
-    void this.getRecords()?.preloadPanels(refreshProps);
+    void this.getRecords()?.preloadPanels(refreshPanels);
     if(!context.target.matchID){
-      if(refreshProps)context.panelFunds?.invalidate();
+      if(refreshPanels)context.panelFunds?.invalidate();
       void this.panelFunds(context).get().catch(()=>{});
     }
     const playerIDs = this.roomData.snapshot?.playersList.filter(player => player.seatId > 0).map(player => player.userRid) ?? [];
     void this.getRecords()?.prefetchPlayers(playerIDs).catch(error => {
       if (!(error instanceof Error && error.name === 'AbortError')) console.warn('[MX player profile] Prefetch failed', error);
     });
-    void this.getEmojis()?.refresh(refreshProps).catch(error => {
+    void this.getEmojis()?.refresh().catch(error => {
       if (!(error instanceof Error && error.name === 'AbortError')) console.warn('[MX props] Prefetch failed', error);
     });
   }
@@ -295,7 +301,7 @@ export class MxRoomHost implements RoomHost {
     const pb = (this.pb = await this.runtime.load());
     signal.throwIfAborted();
     this.router = new TexasMessageHandler(pb);
-    const data = await new EnterRoomProcedure(this.client, pb).run(target, signal);
+    const data = await new EnterRoomProcedure(this.client, pb, () => this.current === context).run(target, signal);
     signal.throwIfAborted();
     if (this.current !== context) throw new DOMException('房间会话已更换', 'AbortError');
     data.restoreSpecialOperations(pb.Def.Round.FLOP, pb.Def.Round.TURN);

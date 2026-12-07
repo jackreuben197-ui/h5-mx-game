@@ -7,18 +7,24 @@ import type { HoldemRuntime } from '../net/ProtocolRuntime.js';
 import { RoomsRequest } from '../net/requests/RoomsRequest.js';
 import { EnterRoomRequest } from '../net/requests/EnterRoomRequest.js';
 import { RoomEntryPolicy } from './RoomEntryPolicy.js';
+import { getRoomLocation } from './RoomLocation.js';
 /** CC TexasGameplayEntrance: Rooms -> checkCanEnter -> EnterRoom -> authoritative snapshot. */
 export class EnterRoomProcedure {
   constructor(
     private client: ProtocolClient,
     private pb: HoldemRuntime,
+    private isCurrent: () => boolean = () => true,
   ) {}
   async run(target: RoomTarget, signal: AbortSignal): Promise<ProtocolRoomData> {
     if (target.matchID > 0) return this.enterMtt(target, signal);
     const record = await new RoomsRequest(this.client, this.pb).execute(target.roomID, signal);
     signal.throwIfAborted();
+    if (!this.isCurrent()) throw new DOMException('房间会话已更换', 'AbortError');
     new RoomEntryPolicy().check(target, record);
-    const snapshot = await new EnterRoomRequest(this.client, this.pb).execute(target, signal);
+    const gps = record.limitGpsOn > 0 ? await getRoomLocation(signal) : undefined;
+    signal.throwIfAborted();
+    if (!this.isCurrent()) throw new DOMException('房间会话已更换', 'AbortError');
+    const snapshot = await new EnterRoomRequest(this.client, this.pb).execute(target, signal, gps);
     signal.throwIfAborted();
     const data = new ProtocolRoomData();
     data.record=record;data.snapshot=snapshot;return data;

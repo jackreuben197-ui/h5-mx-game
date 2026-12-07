@@ -23,7 +23,7 @@
 4. 显示加载页，等共享 UI 预加载 Promise 完成。
 5. 发 `ClientMessageRooms`（202，包头 roomID/matchID 为 0），以唯一 rpcId 匹配回包，按 rid 找目标房间。
 6. 检查房间未关闭、普通德州现金桌、2–9 人、非加密牌。服务端返回的 room record 才是权威信息，不以列表缓存替代。
-7. 发 `ClientMessageEnterRoom`（1002）：room、空 GPS、observer、mttPartialBringIn=0、wantSeat=WST_BOTH，保持 CC 现有默认语义。收到 status=0 的对应 roomID/matchID 快照才进入 table 状态。
+7. 普通桌以 Rooms 返回的 `limitGpsOn` 为准；开启时先请求浏览器高精度定位，将真实经纬度写入 `ClientMessageEnterRoom`（1002）的 GPS。定位拒绝、超时、不可用、精度超过 50 米或位置超过 5 分钟时提示开启精准定位，不继续发送空坐标入桌。未开启的普通桌不请求定位。其余字段仍为 room、observer、mttPartialBringIn=0、wantSeat=WST_BOTH；收到 status=0 的对应 roomID/matchID 快照才进入 table 状态。IP 由服务端识别连接来源，入桌和坐下协议不另传 IP；服务端 IP/GPS 拒绝状态及 Error(99) 的实际业务错误沿用共享词库显示。
 8. 原始 RoomRecord 和快照留在 `ProtocolRoomData`；Mapper 转为 UI 模型，Presenter 更新 TableData，组件通过装饰器订阅数据。空座、观战 mySeat=0、弃牌、延迟看牌和当前操作者真实手牌按快照恢复。没有手牌轮数据时清空公共牌与底池。
 9. H5 发 `wsReconnected` 后请求 `ClientMessageSyncEnter`（1025），静态替换全量快照；不重播动画。
 

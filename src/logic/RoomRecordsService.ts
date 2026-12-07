@@ -85,16 +85,12 @@ export class RoomRecordsService implements RoomRecords {
             this.safetyUpdated=now;
         }).finally(()=>{this.safetyTask=undefined;});
     }
-    async safetyGuard():Promise<void>{
+    safetyGuard():void{
         const tribeId=this.data.record?.tribeId??0;
         if(tribeId<=0||this.signal.aborted)return;
-        let playersError=false;
-        try{await this.refreshReport();}catch{playersError=true;}
-        if(this.signal.aborted)return;
-        const seated=new Set(this.data.snapshot?.playersList.map(player=>player.userRid)??[]);
-        // report.players is Roomers history, including people who have already left; never include observers.
-        const reportPlayers=this.data.report.players.map(player=>({randomId:player.userRid,name:player.name,onTable:seated.has(player.userRid)}));
-        this.transport.send('showPanel',{panelType:'safetyGuard',props:{tribeId,roomId:this.target.roomID,selfRandomId:this.userRID,reportPlayers,playersError}});
+        const canReport=!!this.data.snapshot?.playersList.some(player=>player.userRid===this.userRID&&player.seatId>0);
+        // Open immediately; the H5 report tab loads eligible opponents from the candidates API.
+        this.transport.send('showPanel',{panelType:'safetyGuard',props:{tribeId,roomId:this.target.roomID,selfRandomId:this.userRID,canReport}});
     }
     async supportChat():Promise<void>{
         let clubId=this.data.record?.clubId??0;
