@@ -1,5 +1,7 @@
 // MX-only UI strings missing from the shared CC language package.
 export const supplement: Record<string, Record<string, string>> = {
+  MX_CoverHand:{cn:'盖住手牌',zh:'蓋住手牌',en:'Cover hand',pt:'Ocultar cartas'},
+  MX_OpenHand:{cn:'打开手牌',zh:'打開手牌',en:'Open hand',pt:'Abrir cartas'},
   MX_TotalDuration:{cn:'总时长',zh:'總時長',en:'Total duration',pt:'Duração total'},
   // Compatibility fallbacks until older H5 hosts update their shared UIPlayerInfo_* runtime.
   MX_LongVpipRate:{cn:'长牌入池率',zh:'長牌入池率',en:'Full-deck VPIP',pt:'VPIP do baralho completo'},

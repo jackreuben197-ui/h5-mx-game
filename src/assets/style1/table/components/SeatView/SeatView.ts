@@ -30,6 +30,7 @@ export class SeatView implements SeatComponent {
   private dealer = element('span', 'mx-dealer');
   private bindings = new BindingScope(this);
   private previous?: SeatState;
+  private handCovered=false;
   private effects: SeatEffectView;
   constructor(data: SeatData, originDelta: (group: HTMLElement) => { x: number; y: number }, effects?: SeatEffects) {
     this.root.dataset.seat = String(data.id);
@@ -48,6 +49,7 @@ export class SeatView implements SeatComponent {
   private onSeat(state: SeatState): void {
     const old = this.previous;
     this.root.classList.toggle('mx-seat-mine', state.mine);
+    this.root.classList.toggle('mx-seat-hand-covered',state.mine&&this.handCovered);
     this.root.classList.toggle('mx-seat-acting', !!state.acting);
     this.root.classList.toggle('mx-seat-has-cards', !!state.player?.cards.length);
     this.root.classList.toggle('mx-empty-seat', !state.player);
@@ -103,6 +105,16 @@ export class SeatView implements SeatComponent {
   }
   entryActionsBounds():{avatarTop:number;returnVisible:boolean;scale:number} {
     return {avatarTop:this.identity.getAvatarBounds().top,returnVisible:!this.identity.returnButton.hidden,scale:Number(this.root.dataset.scale??1)};
+  }
+  setHandCovered(covered:boolean):void {
+    this.handCovered=covered;
+    this.root.classList.toggle('mx-seat-hand-covered',covered&&!!this.previous?.mine);
+    this.cards.setCovered(covered);
+  }
+  sideControlsBounds():readonly DOMRect[] {
+    return [...this.identity.sideControlsBounds(),
+      ...Array.from(this.cards.root.children,slot=>slot.getBoundingClientRect()),
+      this.dealer.getBoundingClientRect()].filter(rect=>rect.width>0&&rect.height>0);
   }
   setActionLayer(layer:HTMLElement|null,unit:number):void {
     this.actionUnit=layer?unit:0;

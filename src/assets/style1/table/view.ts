@@ -72,6 +72,7 @@ import { PublicCardsView } from './components/PublicCardsView/PublicCardsView.js
 import { PotView } from './components/PotView/PotView.js';
 import { NavigationView } from './components/NavigationView/NavigationView.js';
 import { SettlementWatchView } from './components/SettlementWatchView/SettlementWatchView.js';
+import { HandVisibilityView } from './components/HandVisibilityView/HandVisibilityView.js';
 import { TableMenuView } from './components/TableMenuView/TableMenuView.js';
 import { TableToastView } from './components/TableToastView/TableToastView.js';
 import { RoomInfoView } from './components/RoomInfoView/RoomInfoView.js';
@@ -154,6 +155,7 @@ export class TableView {
   private media?: TableMediaView;
   private navigation: ReturnType<NonNullable<TableComponents['navigation']>>;
   private settlementWatch: SettlementWatchView;
+  private handVisibility=new HandVisibilityView(covered=>this.coverHand(covered));
   private resize: ResizeObserver;
   private entryFrame=0;
   private entryObserver=new ResizeObserver(()=>this.queueEntryButtons());
@@ -214,6 +216,7 @@ export class TableView {
       }
       const card=(event.target as HTMLElement).closest<HTMLElement>('.mx-seat-mine .mx-card-slot');
       if(card){
+        if(card.closest('.mx-seat-hand-covered'))return;
         const index=Number(card.dataset.cardIndex);
         if(Number.isInteger(index))void options.seating?.showdown?.(index).catch(error=>this.toast.show(error));
         return;
@@ -335,7 +338,7 @@ export class TableView {
       this.menu.root,
     );
     this.viewport.append(this.stage);
-    this.frame.append(this.viewport, this.controls.root, this.actionBubbles, this.settlementWatch.root, this.navigation.root, this.soundControl.root);
+    this.frame.append(this.viewport, this.controls.root, this.actionBubbles, this.settlementWatch.root, this.handVisibility.root, this.navigation.root, this.soundControl.root);
     this.root.append(this.deskBackground.root, this.frame, this.menu.overlay, this.toast.root, this.buyInView.root, this.personalSettings.root, this.bringOut.root, this.sound.root);
     if (this.mttReport) this.root.append(this.mttReport.dialog.root);
     if (this.report && this.history) this.root.append(this.report.root, this.history.root);
@@ -403,6 +406,7 @@ export class TableView {
     this.media?.render();
     this.controls.render(state);
     this.settlementWatch.render(state);
+    this.coverHand(this.handVisibility.render(state));
     this.menu.render(state);
     this.tableTools?.render(state);
     this.allInTest?.update(state);
@@ -413,6 +417,10 @@ export class TableView {
     this.controls.cancelDrag?.();
     const state = this.data.info.snapshot;
     if (state) this.placePlayersAndControls(state, 'static');
+  }
+  private coverHand(covered:boolean):void {
+    const mine=this.data.info.snapshot?.mySeat;
+    for(const [id,seat] of this.seatViews)seat.setHandCovered?.(covered&&id===mine);
   }
   private placePlayersAndControls(state: TableSnapshot, positionMode: SeatPositionMode): void {
     for (const [id, position] of this.layout.positions(state,this.tableAppearance.publicCardSize/100)){
@@ -512,6 +520,16 @@ export class TableView {
       const state=this.data.info.snapshot;
       if(!state||!this.root.isConnected)return;
       this.tableTools?.avoidNicknames(this.root);
+      const handObstacles=[...this.seatViews.values()].flatMap(seat=>seat.sideControlsBounds?.()??[]);
+      handObstacles.push(...(this.board instanceof PublicCardsView?this.board.cardBounds():[]),...this.secondBoard.cardBounds());
+      for(const node of [this.tableTools?.root,this.chat?.support,this.chat?.button,this.menu.root,this.pot.total,this.pot.pool,
+        ...this.controls.root.querySelectorAll('button')]){
+        if(node)handObstacles.push(node.getBoundingClientRect());
+      }
+      const frame=this.frame.getBoundingClientRect();
+      const contentFrame=new DOMRect(frame.left+this.frame.clientLeft,frame.top+this.frame.clientTop,this.frame.clientWidth,this.frame.clientHeight);
+      this.handVisibility.place(contentFrame,this.navigation.root.getBoundingClientRect(),
+        this.settlementWatch.root.getBoundingClientRect(),handObstacles);
       const bounds=this.seatViews.get(state.mySeat||1)?.entryActionsBounds?.();
       const info=this.info.getBoundingClientRect(),stage=this.stage.getBoundingClientRect();
       if(!bounds||!info.height||!this.layout.unit)return;
@@ -601,6 +619,7 @@ export class TableView {
     this.pot.destroy();
     this.controls.destroy();
     this.settlementWatch.destroy();
+    this.handVisibility.destroy();
     this.navigation.destroy?.();
     this.buyIn.destroy();
     this.buyInView.destroy();
