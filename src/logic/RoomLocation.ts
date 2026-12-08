@@ -7,7 +7,8 @@ export async function getRoomLocation(
   geolocation: Pick<Geolocation, 'getCurrentPosition'> | undefined = globalThis.navigator?.geolocation,
 ): Promise<GPS.AsObject> {
   signal.throwIfAborted();
-  const unavailable = () => new Error(i18nMgr.Get('Gps_Unauthorized_Tip'));
+  const unauthorized = () => new Error(i18nMgr.Get('Gps_Unauthorized_Tip'));
+  const unavailable = () => new Error(i18nMgr.Get('ServerErrorCode_10026', [], unauthorized().message));
   if (!geolocation) throw unavailable();
 
   return new Promise((resolve, reject) => {
@@ -40,7 +41,7 @@ export async function getRoomLocation(
         }
         cleanup();
         resolve({ longitude: String(longitude), latitude: String(latitude) });
-      }, () => fail(unavailable()), { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
+      }, ({ code }) => fail(code === 1 ? unauthorized() : unavailable()), { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
     } catch {
       fail(unavailable());
     }

@@ -23,11 +23,13 @@
 4. 显示加载页，等共享 UI 预加载 Promise 完成。
 5. 发 `ClientMessageRooms`（202，包头 roomID/matchID 为 0），以唯一 rpcId 匹配回包，按 rid 找目标房间。
 6. 检查房间未关闭、普通德州现金桌、2–9 人、非加密牌。服务端返回的 room record 才是权威信息，不以列表缓存替代。
-7. 普通桌以 Rooms 返回的 `limitGpsOn` 为准；开启时先请求浏览器高精度定位，将真实经纬度写入 `ClientMessageEnterRoom`（1002）的 GPS。定位拒绝、超时、不可用、精度超过 50 米或位置超过 5 分钟时提示开启精准定位，不继续发送空坐标入桌。未开启的普通桌不请求定位。其余字段仍为 room、observer、mttPartialBringIn=0、wantSeat=WST_BOTH；收到 status=0 的对应 roomID/matchID 快照才进入 table 状态。IP 由服务端识别连接来源，入桌和坐下协议不另传 IP；服务端 IP/GPS 拒绝状态及 Error(99) 的实际业务错误沿用共享词库显示。
+7. 发 `ClientMessageEnterRoom`（1002）：room、空 GPS、observer、mttPartialBringIn=0、wantSeat=WST_BOTH；收到 status=0 的对应 roomID/matchID 快照才进入 table 状态。进入观战不申请或校验定位，避免授权后定位仍不准确、不可用或超时导致进房立即退回列表。IP 由服务端识别连接来源，入桌和坐下协议不另传 IP；服务端 IP/GPS 拒绝状态及 Error(99) 的实际业务错误沿用共享词库显示。
 8. 原始 RoomRecord 和快照留在 `ProtocolRoomData`；Mapper 转为 UI 模型，Presenter 更新 TableData，组件通过装饰器订阅数据。空座、观战 mySeat=0、弃牌、延迟看牌和当前操作者真实手牌按快照恢复。没有手牌轮数据时清空公共牌与底池。
 9. H5 发 `wsReconnected` 后请求 `ClientMessageSyncEnter`（1025），静态替换全量快照；不重播动画。
 
-普通关闭/失败发生在请求链中时显示错误页；取消进房会中止请求订阅，旧异步任务不能写回新房间。无 rpcId 的同桌请求取消/超时后，保留隔离标记，直到旧回包被丢弃或 H5 确认新连接；不把下一条同 code 回包盲当作新请求成功。
+普通现金桌每次新入座或返桌前检查权威 `RoomInfo.limitGps`，并兼容 `RoomRecord.limitGpsOn`，避免列表字段遗漏而跳过定位。开启限制时获取浏览器高精度当前位置（精度不超过 50 米、位置不超过 5 分钟），通过带 GPS 的 EnterRoom 上传，应用完整快照并再次校验座位、会话后才发送 Seated；当前 Seated 协议没有 GPS 字段。定位失败不发送 Seated，带入弹窗显示提示并保留牌桌；补充筹码和普通重连继续走原协议。31027 显示共享词条“IP相同，无法坐下”，31028 显示“GPS位置相近，无法坐下”；旧 H5 宿主缺词时使用 MX 依赖的共享词库回退，保留宿主已有翻译并同步语言。
+
+进房被服务端拒绝等失败会先通过 H5 toast 显示具体原因，再返回来源列表；定位失败只阻止坐下，不触发离桌或退回列表。取消进房会中止请求订阅，旧异步任务不能写回新房间或弹出旧错误。无 rpcId 的同桌请求取消/超时后，保留隔离标记，直到旧回包被丢弃或 H5 确认新连接；不把下一条同 code 回包盲当作新请求成功。
 
 服务端入站包按 H5 当前转发格式读取：无前 4 字节长度，53 字节包头；出站含长度，57 字节包头，big endian，protobuf version 2。TypedArray 的 byteOffset/byteLength 被保留。64 位 roomID/matchID 超出 JS 安全整数范围会明确报错，不截断成另一个 ID。
 

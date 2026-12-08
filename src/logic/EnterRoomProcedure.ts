@@ -7,7 +7,6 @@ import type { HoldemRuntime } from '../net/ProtocolRuntime.js';
 import { RoomsRequest } from '../net/requests/RoomsRequest.js';
 import { EnterRoomRequest } from '../net/requests/EnterRoomRequest.js';
 import { RoomEntryPolicy } from './RoomEntryPolicy.js';
-import { getRoomLocation } from './RoomLocation.js';
 /** CC TexasGameplayEntrance: Rooms -> checkCanEnter -> EnterRoom -> authoritative snapshot. */
 export class EnterRoomProcedure {
   constructor(
@@ -21,10 +20,9 @@ export class EnterRoomProcedure {
     signal.throwIfAborted();
     if (!this.isCurrent()) throw new DOMException('房间会话已更换', 'AbortError');
     new RoomEntryPolicy().check(target, record);
-    const gps = record.limitGpsOn > 0 ? await getRoomLocation(signal) : undefined;
-    signal.throwIfAborted();
-    if (!this.isCurrent()) throw new DOMException('房间会话已更换', 'AbortError');
-    const snapshot = await new EnterRoomRequest(this.client, this.pb).execute(target, signal, gps);
+    // Location gates taking a seat, not entering to observe. A browser location
+    // failure must stay in the table's buy-in flow instead of closing the room.
+    const snapshot = await new EnterRoomRequest(this.client, this.pb).execute(target, signal);
     signal.throwIfAborted();
     const data = new ProtocolRoomData();
     data.record=record;data.snapshot=snapshot;return data;

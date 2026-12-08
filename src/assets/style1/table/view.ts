@@ -2,11 +2,13 @@ import { GameplayTableSettingView } from './components/GameplayTableSettingView/
 import { RecordDialogView } from './components/RecordDialogView/RecordDialogView.js';
 import desktop from './layouts/desktop.json';
 import {desktopScale} from './layouts/landscape-layout.js';
+import { supportsStageZoom } from './layouts/stage-scaling.js';
+import './layouts/stage-scaling.css';
 import { InsuranceRulesView } from './components/InsuranceRulesView/InsuranceRulesView.js';
 import { GameRulesView } from './components/GameRulesView/GameRulesView.js';
 import { TableEffectAnchors } from '../effects/TableEffectAnchors.js';
 import { bindTableAppearance, renderedTableAppearance } from './appearance/TableAppearanceContext.js';
-import { classicFelt, cardBacks } from './appearance/TableSkin.js';
+import { classicFelt } from './appearance/TableSkin.js';
 import { imageReady } from './resources.js';
 import { getBrand } from './appearance/BrandManifest.js';
 import { TableMediaView } from './components/TableMediaView/TableMediaView.js';
@@ -302,7 +304,7 @@ export class TableView {
         const appearance=this.tableAppearance;
         const solid=appearance.style==='solid';
         const felt=classicFelt;
-        const [url]=await Promise.all([solid?imageReady(felt).then(()=>felt):AppearanceResources.desk(this.settings.deskType),AppearanceResources.cards(this.settings.tableCardType),appearance.cardBack==='original'?Promise.resolve():imageReady(cardBacks[appearance.cardBack]!)]);
+        const [url]=await Promise.all([solid?imageReady(felt).then(()=>felt):AppearanceResources.desk(this.settings.deskType),AppearanceResources.cards(this.settings.tableCardType)]);
         if(generation!==this.appearanceGeneration)return;
         this.root.dataset.felt=solid?'solid':'legacy';
         this.root.style.backgroundColor=solid?appearance.feltColor:'';
@@ -374,6 +376,9 @@ export class TableView {
     this.resize.observe(this.viewport);
     this.entryObserver.observe(this.info);
     document.addEventListener('visibilitychange', this.onVisible);
+    window.addEventListener('resize', this.onVisible);
+    window.addEventListener('pageshow', this.onVisible);
+    window.addEventListener('h5:viewport-stable', this.onVisible);
   }
   render(state: TableSnapshot): void {
     if (this.data.info.snapshot === state) return;
@@ -437,9 +442,27 @@ export class TableView {
     // Layout coordinates override the component's scaled default positions.
     this.applyLayoutStyles(this.controls.root,controls.styles,this.controlStyles);
   }
+  private fitVisibleFrame(box: DOMRect): void {
+    const host = window as Window & { __H5_KEYBOARD_OPEN__?: boolean; __H5_KEYBOARD_CLOSING__?: boolean };
+    // H5 deliberately keeps its screen-height surface. Some iOS Home Screen
+    // windows start below an opaque status bar, so only content must be shorter.
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+      window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches;
+    if (!ios || !standalone) {
+      this.frame.style.maxHeight = '';
+      return;
+    }
+    // Keyboard geometry must not move seats or reset the navigation baseline.
+    if (host.__H5_KEYBOARD_OPEN__ || host.__H5_KEYBOARD_CLOSING__) return;
+    if (window.innerHeight > 0 && box.height > 0)
+      this.frame.style.maxHeight = `${Math.max(0, window.innerHeight - box.top)}px`;
+  }
   private resizeTable(): boolean {
     const box = this.root.getBoundingClientRect();
-    const landscape = this.options.layout === 'auto' && box.width > box.height;
+    this.fitVisibleFrame(box);
+    const landscape = this.options.layout === 'auto' && box.width > this.frame.getBoundingClientRect().height;
     const orientation=landscape?'landscape':'portrait';
     const orientationChanged=this.root.dataset.orientation!==orientation;
     this.root.dataset.orientation=orientation;
@@ -493,7 +516,7 @@ export class TableView {
     // Layout zoom lets WebKit allocate composited surfaces at the displayed size.
     // A transform-only 1440px stage can retain full design-size, device-scale
     // backings for overlapping seats and feature layers on iOS.
-    const layoutZoom = typeof CSS !== 'undefined' && CSS.supports('zoom', '1');
+    const layoutZoom = supportsStageZoom(this.root.ownerDocument);
     Object.assign(this.stage.style, {
       left: '0px',
       top: '0px',
@@ -610,6 +633,9 @@ export class TableView {
     this.bringOut.destroy();
     this.resize.disconnect();
     document.removeEventListener('visibilitychange', this.onVisible);
+    window.removeEventListener('resize', this.onVisible);
+    window.removeEventListener('pageshow', this.onVisible);
+    window.removeEventListener('h5:viewport-stable', this.onVisible);
     this.bindings.destroy();
     this.allInTest?.destroy();
     this.seatViews.forEach((v) => v.destroy());

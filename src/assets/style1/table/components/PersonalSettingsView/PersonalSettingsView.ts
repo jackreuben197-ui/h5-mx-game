@@ -1,7 +1,6 @@
 import { componentBox } from '../../ComponentBox.js';
 import config from './config.json';
 import { LayoutPreview } from '../../appearance/LayoutPreview.js';
-import { cardBacks } from '../../appearance/TableSkin.js';
 import { renderedTableAppearance } from '../../appearance/TableAppearanceContext.js';
 import defaultSettings, { TexasGamePersonalSettings as Settings, shortCutMode, TABLE_CARD_BACKS, TABLE_FELT_COLORS, TABLE_SIZE_STEPS, type TableLayoutId } from '../../../../../data/TexasGamePersonalSettings.js';
 import { i18nMgr } from '../../../../../i18n/i18nMgr.js';
@@ -67,7 +66,13 @@ export class PersonalSettingsView {
     const backHeading=this.heading('MX_CardBacks');
     fixed.append(this.heading('MX_AmountDisplay'),amountModes);
     const backs=element('div','mx-settings-backs');
-    for(const color of TABLE_CARD_BACKS){const b=element('button','mx-settings-back');b.type='button';b.setAttribute('aria-label',color);const img=element('img','');img.src=cardBacks[color]!;img.alt='';b.append(img);b.onclick=()=>this.settings.updateAppearance({cardBack:color});this.appearanceRefresh.push(()=>b.setAttribute('aria-pressed',String(this.settings.appearance.cardBack===color)));backs.append(b);}
+    for(const color of TABLE_CARD_BACKS){
+      const b=element('button','mx-settings-back');b.type='button';b.setAttribute('aria-label',color);
+      const preview=element('span','mx-settings-back-preview');preview.setAttribute('aria-hidden','true');
+      const card=element('span','mx-card');CardView.paintBack(card,color);preview.append(card);b.append(preview);
+      b.onclick=()=>this.settings.updateAppearance({cardBack:color});
+      this.appearanceRefresh.push(()=>b.setAttribute('aria-pressed',String(this.settings.appearance.cardBack===color)));backs.append(b);
+    }
     const deckHeading=this.heading('UITexasSetting_qAONskmY');
 
     const decks=element('div','mx-settings-decks');
