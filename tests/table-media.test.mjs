@@ -8,6 +8,54 @@ import {VideoMaskChange} from '../.test-build/net/messages/texas/VideoMaskChange
 import {MessageContext} from '../.test-build/net/messages/MessageContext.js';
 import {pb} from './helpers/protocol-fixture.mjs';
 const config=(type,mode,...switches)=>new VideoAntiCheatConfig(type,30,mode,...(switches.length?switches:[true,true,true,true,true,true,true]),1,1);
+// Run the room lifecycle against SDK/device boundaries; count live capture, not just UI flags.
+function mediaFixture(t,type=2,mode=0,record={}){
+ const data=new ProtocolRoomData(),abort=new AbortController(),global=new GlobalConfigStore(),errors=[],tracks=[],clients=[];
+ data.record={...new pb.RoomRecord().toObject(),rid:42,antiCheatType:type,antiCheatVideoType:mode,...record};
+ data.snapshot={playersList:[{seatId:1,userRid:8},{seatId:2,userRid:9}],myInfo:{seatId:1},operatorList:[]};
+ function createTrack(kind){
+  const listeners=new Map();
+  const native=()=>Object.assign(new EventTarget(),{kind,readyState:'live',muted:false,stop(){this.readyState='ended';}});
+  let current=native();
+  const track={kind,enabled:true,muted:false,closed:false,
+   on(event,callback){listeners.set(event,callback);},
+   stop(){},close(){this.closed=true;current.stop();},
+   getMediaStreamTrack:()=>current,getVolumeLevel:()=>1,
+   async setMuted(muted){this.muted=muted;},
+   async setEnabled(enabled){
+    assert.equal(this.closed,false);current.stop();this.enabled=enabled;
+    if(enabled)current=native();
+    listeners.get('track-updated')?.();
+   }
+  };
+  tracks.push(track);return track;
+ }
+ const sdk={setLogLevel(){},
+  createClient(){
+   const client={remoteUsers:[],published:[],handlers:new Map(),
+    on(event,callback){this.handlers.set(event,callback);},removeAllListeners(){this.handlers.clear();},
+    async join(){},async leave(){this.left=true;this.published=[];},
+    async publish(value){
+     const list=Array.isArray(value)?value:[value];
+     assert.equal(this.published.some(previous=>list.some(track=>track!==previous&&track.kind===previous.kind)),false,'old publication must be removed before publishing another track of the same kind');
+     this.published.push(...list);
+    },
+    async unpublish(value){const list=Array.isArray(value)?value:[value];this.published=this.published.filter(track=>!list.includes(track));},
+    async subscribe(user,kind){user[`${kind}Track`]={isPlaying:false,plays:0,setVolume(){},play(){this.isPlaying=true;this.plays++;},stop(){this.isPlaying=false;},getVolumeLevel:()=>0};}
+   };
+   clients.push(client);return client;
+  },
+  async createMicrophoneAudioTrack(){return createTrack('audio');},
+  async createCameraVideoTrack(){return createTrack('video');}
+ };
+ const media=new TableMedia(data,8,{async request(){return 'test-token';}},global,abort.signal,error=>errors.push(error),0);
+ media.loadSdk=async()=>({default:sdk});
+ t.after(async()=>{abort.abort();await media.queue;});
+ return {media,data,global,abort,errors,tracks,clients,sdk,createTrack,
+  get captures(){return tracks.filter(track=>track.kind==='audio'&&track.getMediaStreamTrack().readyState==='live').length;},
+  async join(){media.sync();await media.queue;assert.equal(media.joined,true);}
+ };
+}
 test('CC voice, forced, random and sequence initial capture/permission branches',()=>{
  const audio=config(2,0).getSeatedSetting();assert.equal(audio.enableCamera,false);assert.equal(audio.canOpMicrophone,true);assert.equal(audio.openMicrophone,false);
  for(const mode of [VideoModel.FULL_TIME,VideoModel.FORCE]){const s=config(3,mode).getSeatedSetting();assert.equal(s.openCamera,true);assert.equal(s.openMicrophone,true);assert.equal(s.canOpCamera,false);assert.equal(s.canOpMicrophone,false);assert.equal(s.canDisablePowerSaving,false);}
@@ -31,34 +79,90 @@ test('remote media cannot appear on an empty or replaced seat; abort closes loca
 });
 test('902 random countdown opens capture, blocks closing during verification, then retains the open tracks',async(t)=>{
  t.mock.timers.enable({apis:['setTimeout','Date'],now:10000});
- const d=new ProtocolRoomData(),abort=new AbortController(),global=new GlobalConfigStore(),changes=[];
- d.record={...new pb.RoomRecord().toObject(),antiCheatType:3,antiCheatVideoType:2,powerSaving:1};
- d.snapshot={playersList:[{seatId:1,userRid:8}],myInfo:{seatId:1}};global.setConfig({anti_cheat_video_config:{random_countdown:1,time_limit:2}});
- const media=new TableMedia(d,8,{},global,abort.signal,()=>{},0);media.joined=true;
- media.video={setMuted:async value=>changes.push(['video',value]),stop(){},close(){}};media.audio={setMuted:async value=>changes.push(['audio',value]),stop(){},close(){}};
+ const f=mediaFixture(t,3,VideoModel.RANDOM,{powerSaving:1}),{media}=f;
+ f.global.setConfig({anti_cheat_video_config:{random_countdown:1,time_limit:2}});await f.join();
+ assert.equal(f.captures,0);
  media.randomVerify();media.randomVerify();assert.equal(media.timers.length,2);assert.equal(media.camera,false);
- t.mock.timers.tick(1000);await media.queue;assert.equal(media.camera,true);assert.equal(media.microphone,true);assert.equal(media.canSwitchMask,true);
+ t.mock.timers.tick(1000);await media.queue;assert.equal(media.camera,true);assert.equal(media.microphone,true);assert.equal(media.canSwitchMask,true);assert.equal(f.captures,1);
  await media.toggle('camera');assert.equal(media.camera,true);
  t.mock.timers.tick(2000);assert.equal(media.camera,true);assert.equal(media.canOpCamera,true);await media.toggle('camera');assert.equal(media.camera,false);
- abort.abort();await media.queue;
 });
-test('sequence follows only ordinary own operator and closes on action completion',async()=>{
- const d=new ProtocolRoomData(),abort=new AbortController();d.record={...new pb.RoomRecord().toObject(),rid:42,antiCheatType:3,antiCheatVideoType:3};d.snapshot={playersList:[{seatId:1,userRid:8}],myInfo:{seatId:1},operatorList:[]};
- const media=new TableMedia(d,8,{},new GlobalConfigStore(),abort.signal,()=>{},0);media.joined=true;media.identity='42:0:1';
- media.video={setMuted:async()=>{},stop(){},close(){}};media.audio={setMuted:async()=>{},stop(){},close(){}};
+test('sequence follows only ordinary own operator and closes on action completion',async(t)=>{
+ const f=mediaFixture(t,3,VideoModel.SEQUENCE),{data:d,media}=f;await f.join();assert.equal(f.captures,0);
  d.snapshot.operatorList=[{seatId:1,isInsurance:true}];media.sync();await media.queue;assert.equal(media.camera,false);
- d.snapshot.operatorList=[{seatId:1}];media.sync();await media.queue;assert.equal(media.camera,true);assert.equal(media.microphone,true);
- d.snapshot.operatorList=[{seatId:2}];media.sync();await media.queue;assert.equal(media.camera,false);assert.equal(media.microphone,false);
- abort.abort();await media.queue;
+ d.snapshot.operatorList=[{seatId:1}];media.sync();await media.queue;assert.equal(media.camera,true);assert.equal(media.microphone,true);assert.equal(f.captures,1);
+ d.snapshot.operatorList=[{seatId:2}];media.sync();await media.queue;assert.equal(media.camera,false);assert.equal(media.microphone,false);assert.equal(f.captures,0);
+ d.snapshot.operatorList=[{seatId:1}];media.sync();await media.queue;assert.equal(media.microphoneActive,true);assert.equal(f.captures,1);
 });
 
 test('microphone icon follows native interruption and remote publication state',()=>{
  const d=new ProtocolRoomData(),abort=new AbortController();d.record={...new pb.RoomRecord().toObject(),antiCheatType:2};
  const media=new TableMedia(d,8,{},new GlobalConfigStore(),abort.signal,()=>{},0);
- const track={readyState:'live',muted:false};media.audio={getMediaStreamTrack:()=>track};media.microphone=true;
+ const track={readyState:'live',muted:false};media.audio={enabled:true,getMediaStreamTrack:()=>track};media.microphone=true;
  assert.equal(media.microphoneActive,true);track.muted=true;assert.equal(media.audioEnabled(8),false);
  track.muted=false;assert.equal(media.audioEnabled(8),true);track.readyState='ended';assert.equal(media.audioEnabled(8),false);
  const user={uid:9,hasAudio:false};media.client={remoteUsers:[user]};assert.equal(media.audioEnabled(9),false);
  user.hasAudio=true;assert.equal(media.audioEnabled(9),true);media.blockedAudio.add(9);assert.equal(media.audioEnabled(9),false);
  media.audio=undefined;media.client=undefined;media.destroy();
+});
+
+test('voice room listens without capture; repeated mic toggles stop and restart the device',async(t)=>{
+ const f=mediaFixture(t),{media}=f;await f.join();
+ assert.equal(f.tracks.length,0,'default closed mic must not request a capture track');
+ assert.equal(media.microphoneActive,false);
+ const client=f.clients[0],remote={uid:9,hasAudio:true};client.remoteUsers.push(remote);
+ client.handlers.get('user-published')(remote,'audio');await media.subscribe(remote);
+ assert.equal(remote.audioTrack.isPlaying,true,'closed local mic must still hear other players');
+ for(let i=0;i<3;i++){
+  await media.toggle('voice');assert.equal(f.captures,1);assert.equal(media.microphoneActive,true);
+  const native=media.audio.getMediaStreamTrack();
+  native.muted=true;native.dispatchEvent(new Event('mute'));assert.equal(media.audioInterrupted,true);
+  native.muted=false;native.dispatchEvent(new Event('unmute'));assert.equal(media.microphoneActive,true);
+  await media.toggle('voice');assert.equal(f.captures,0);assert.equal(native.readyState,'ended');assert.equal(media.microphoneActive,false);
+  assert.equal(remote.audioTrack.isPlaying,true);
+ }
+ await media.toggle('voice');
+ const audio=media.audio;
+ f.data.snapshot.myInfo.seatId=0;media.sync();await media.queue;
+ assert.equal(audio.closed,true);assert.equal(f.captures,0);
+ f.data.snapshot.myInfo.seatId=1;await f.join();
+ assert.equal(f.captures,0);assert.equal(media.audio,undefined);assert.equal(media.microphone,false);
+ assert.deepEqual(f.errors,[]);
+});
+
+test('forced video room still starts audio and abort releases all capture',async(t)=>{
+ const f=mediaFixture(t,3,VideoModel.FULL_TIME);await f.join();
+ assert.equal(f.captures,1);assert.equal(f.media.microphoneActive,true);assert.equal(f.media.camera,true);
+ await f.media.toggle('voice');assert.equal(f.captures,1,'forced mic cannot be disabled by the button');
+ f.abort.abort();assert.equal(f.captures,0);await f.media.queue;
+ assert.ok(f.tracks.every(track=>track.closed));assert.equal(f.media.joined,false);
+});
+
+for(const exit of ['stand','abort'])test(`late microphone permission after ${exit} cannot retain capture or publish`,async(t)=>{
+ const f=mediaFixture(t);await f.join();
+ let resolveCapture,requested;
+ const requestStarted=new Promise(resolve=>{requested=resolve;});
+ f.sdk.createMicrophoneAudioTrack=()=>{requested();return new Promise(resolve=>{resolveCapture=resolve;});};
+ const opening=f.media.toggle('voice');await requestStarted;
+ if(exit==='abort')f.abort.abort();else{f.data.snapshot.myInfo.seatId=0;f.media.sync();}
+ const late=f.createTrack('audio');resolveCapture(late);await opening;await f.media.queue;
+ assert.equal(late.closed,true);assert.equal(f.captures,0);assert.equal(f.clients[0].published.length,0);assert.equal(f.media.microphone,false);
+});
+
+test('failed audio publication releases capture and allows a later retry',async(t)=>{
+ const f=mediaFixture(t);await f.join();
+ const client=f.clients[0],publish=client.publish;
+ client.publish=async()=>{throw new Error('publish failed');};
+ await assert.rejects(f.media.toggle('voice'),/publish failed/);
+ assert.equal(f.captures,0);assert.equal(f.media.audio,undefined);assert.equal(f.media.microphone,false);
+ client.publish=publish;await f.media.toggle('voice');assert.equal(f.captures,1);assert.equal(f.media.microphoneActive,true);
+});
+
+test('failed device restart releases a partially acquired microphone and can retry',async(t)=>{
+ const f=mediaFixture(t);await f.join();await f.media.toggle('voice');await f.media.toggle('voice');
+ const audio=f.media.audio,setEnabled=audio.setEnabled;
+ audio.setEnabled=async function(enabled){await setEnabled.call(this,enabled);throw new Error('device restart failed');};
+ await assert.rejects(f.media.toggle('voice'),/device restart failed/);
+ assert.equal(f.captures,0);assert.equal(audio.closed,true);assert.equal(f.media.microphone,false);
+ await f.media.toggle('voice');assert.equal(f.captures,1);assert.equal(f.media.microphoneActive,true);
 });

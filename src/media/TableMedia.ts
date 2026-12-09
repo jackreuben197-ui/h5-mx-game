@@ -26,7 +26,7 @@ export class TableMedia extends EventSource {
   private audioInterrupted = false;
   get microphoneActive(): boolean {
     const track=this.audio?.getMediaStreamTrack();
-    return this.microphone && !this.audioInterrupted && !!track && track.readyState==='live' && !track.muted;
+    return this.microphone && !!this.audio?.enabled && !this.audioInterrupted && !!track && track.readyState==='live' && !track.muted;
   }
   private generation = 0;
   private identity = '';
@@ -59,6 +59,51 @@ export class TableMedia extends EventSource {
   private changed() { if(!this.disposed)this.emit(TableMedia.CHANGE); }
   private fail(error: unknown) { if(!this.disposed&&!this.signal.aborted)this.notify(error instanceof Error?error.message:String(error)); }
   private run(task:()=>Promise<void>) { const result=this.queue.then(task);this.queue=result.catch(error=>this.fail(error));return result; }
+  private loadSdk() { return import('agora-rtc-sdk-ng'); }
+  /** Muting only stops transmission; disabling also releases microphone capture on iOS. */
+  private async setMicrophone(enabled:boolean,generation:number):Promise<void> {
+    const client=this.client;
+    const valid=()=>!this.disposed&&generation===this.generation&&this.client===client&&this.seated;
+    if(!client||!valid())return;
+    if(this.audio){
+      const audio=this.audio;
+      try{if(audio.enabled!==enabled)await audio.setEnabled(enabled);}
+      catch(error){
+        audio.close();
+        if(this.audio===audio){this.audio=undefined;this.microphone=false;this.changed();}
+        await client.unpublish(audio).catch(()=>{});
+        throw error;
+      }
+      if(!valid()){audio.close();return;}
+      const native=audio.getMediaStreamTrack();
+      this.audioInterrupted=native.muted||native.readyState!=='live';
+      return;
+    }
+    // Listening and joining with the microphone off must not acquire a capture track.
+    if(!enabled)return;
+    const {default:AgoraRTC}=await this.loadSdk();
+    if(!valid())return;
+    const audio=await AgoraRTC.createMicrophoneAudioTrack();
+    if(!valid()){audio.close();return;}
+    this.audio=audio;this.audioInterrupted=false;
+    const refresh=()=>{
+      if(valid()&&this.audio===audio){
+        const native=audio.getMediaStreamTrack();
+        this.audioInterrupted=native.muted||native.readyState!=='live';this.changed();
+      }
+    };
+    let native:MediaStreamTrack;
+    const watch=()=>{
+      native?.removeEventListener('mute',refresh);native?.removeEventListener('unmute',refresh);
+      native=audio.getMediaStreamTrack();
+      native.addEventListener('mute',refresh);native.addEventListener('unmute',refresh);refresh();
+    };
+    audio.on('track-ended',refresh);audio.on('track-updated',watch);watch();
+    try{await client.publish(audio);}
+    catch(error){audio.close();if(this.audio===audio)this.audio=undefined;await client.unpublish(audio).catch(()=>{});throw error;}
+    if(!valid()){audio.close();return;}
+    refresh();
+  }
   /** Permission check before Seated, as in CC. Never keep this temporary stream alive. */
   async prepareSeat():Promise<void> {
     if(!this.config.isInVideoRoom)return;
@@ -101,7 +146,7 @@ export class TableMedia extends EventSource {
     this.busy=true;this.changed();
     const valid=()=>!this.disposed&&generation===this.generation&&this.seated;
     try {
-      const {default:AgoraRTC}=await import('agora-rtc-sdk-ng');
+      const {default:AgoraRTC}=await this.loadSdk();
       if(!valid())return;
       AgoraRTC.setLogLevel(3);
       const client=this.client=AgoraRTC.createClient({mode:'rtc',codec:'vp8'});
@@ -115,20 +160,13 @@ export class TableMedia extends EventSource {
 
       await client.join(AgoraConfig.appId,channel,await this.token(channel),this.uid);
       if(!valid()){await this.leave();return;}
-      // Sequential creation ensures a failed camera cannot leak a concurrently acquired microphone.
-      this.audio=await AgoraRTC.createMicrophoneAudioTrack();
-      this.audioInterrupted=false;
-      const audio=this.audio, native=audio.getMediaStreamTrack();
-      const refresh=()=>{if(valid()&&this.audio===audio){this.audioInterrupted=native.muted||native.readyState!=='live';this.changed();}};
-      native.addEventListener('mute',refresh);native.addEventListener('unmute',refresh);
-      audio.on('track-ended',refresh);
+      const setting=this.setting;
+      await this.setMicrophone(setting.openMicrophone,generation);
       if(!valid()){await this.leave();return;}
       if(this.setting.enableCamera)this.video=await AgoraRTC.createCameraVideoTrack({encoderConfig:{...AgoraConfig.encoder}});
       if(!valid()){await this.leave();return;}
-      const setting=this.setting;
-      await this.audio.setMuted(!setting.openMicrophone);
       await this.video?.setMuted(!setting.openCamera);
-      await client.publish([this.audio,...(this.video?[this.video]:[])]);
+      if(this.video)await client.publish(this.video);
       if(!valid()){await this.leave();return;}
       this.joined=true;this.camera=setting.openCamera;this.microphone=setting.openMicrophone;
       this.remoteCamera=setting.enableCamera;this.remoteMicrophone=true;
@@ -182,8 +220,8 @@ export class TableMedia extends EventSource {
     const generation=this.generation;
     return this.run(async()=>{
       if(!this.joined||generation!==this.generation)return;
-      await this.video?.setMuted(!camera);await this.audio?.setMuted(!microphone);
-      if(generation!==this.generation)return;
+      await this.video?.setMuted(!camera);await this.setMicrophone(microphone,generation);
+      if(this.disposed||generation!==this.generation)return;
       this.camera=camera;this.microphone=microphone;this.changed();
     });
   }
