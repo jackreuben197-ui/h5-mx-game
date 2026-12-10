@@ -10,6 +10,15 @@ export class RoomLocationError extends Error {
       : i18nMgr.Get('ServerErrorCode_10026', [], unauthorized));
     this.name = 'RoomLocationError';
   }
+  withDiagnostics(elapsedMs: number): this {
+    // Keep support details in the existing visible error, including production
+    // hosts without a debug console. Never include coordinates or raw errors.
+    const code = this.browserCode ?? {
+      'permission-denied': 'PERMISSION', unavailable: 'API', timeout: 'TIMEOUT', 'invalid-position': 'DATA',
+    }[this.reason];
+    this.message += `（${code}-${(Math.max(0, elapsedMs) / 1000).toFixed(1)}s）`;
+    return this;
+  }
 }
 
 type LocationApi = Pick<Geolocation, 'getCurrentPosition'> & Partial<Pick<Geolocation, 'watchPosition' | 'clearWatch'>>;
@@ -46,6 +55,14 @@ function requestPosition(
     let finished = false;
     let watchId: number | undefined;
     let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
+    let waitingForRecovery = false;
+    const page = globalThis.document;
+    const resetRecoveryDeadline = () => {
+      clearTimeout(recoveryTimer);
+      recoveryTimer = undefined;
+      if (!finished && page?.visibilityState !== 'hidden')
+        recoveryTimer = setTimeout(() => finish(undefined, new RoomLocationError('timeout')), 30000);
+    };
     const stopWatch = () => {
       if (watchId === undefined) return;
       const id = watchId;
@@ -56,6 +73,7 @@ function requestPosition(
       if (finished) return;
       finished = true;
       signal.removeEventListener('abort', abort);
+      page?.removeEventListener('visibilitychange', resetRecoveryDeadline);
       clearTimeout(recoveryTimer);
       stopWatch();
       if (position) resolve(position); else reject(error);
@@ -72,8 +90,10 @@ function requestPosition(
         if (method === 'watch' && code !== 1 && code !== 3) {
           // A transient provider error does not end a watch. Keep receiving fixes
           // while the network/provider recovers, bounded from this authorized callback.
-          if (recoveryTimer === undefined) {
-            recoveryTimer = setTimeout(() => finish(undefined, new RoomLocationError('timeout', 3)), 30000);
+          if (!waitingForRecovery) {
+            waitingForRecovery = true;
+            page?.addEventListener('visibilitychange', resetRecoveryDeadline);
+            resetRecoveryDeadline();
             onWaiting(error);
           }
           return;
@@ -100,7 +120,7 @@ export async function getRoomLocation(
   const requestId = ++requestSerial, startedAt = performance.now();
   if (!geolocation) {
     traceLocation(requestId, 0, 'failed', startedAt, startedAt, { reason: 'unavailable', willRetry: false });
-    throw new RoomLocationError('unavailable');
+    throw new RoomLocationError('unavailable').withDiagnostics(performance.now() - startedAt);
   }
 
   for (let attempt = 0; ; attempt++) {
@@ -146,7 +166,10 @@ export async function getRoomLocation(
         browserCode: error instanceof RoomLocationError ? error.browserCode : undefined,
         willRetry,
       });
-      if (!willRetry) throw error;
+      if (!willRetry) {
+        if (error instanceof RoomLocationError) error.withDiagnostics(performance.now() - startedAt);
+        throw error;
+      }
     }
   }
 }

@@ -213,6 +213,58 @@ test('permission denial is distinct and never automatically retried', async () =
   assert.equal(calls, 1);
 });
 
+test('the visible location error includes native codes in every supported language without a log console', async t => {
+  t.mock.method(console, 'info', () => { throw new Error('no log console'); });
+  t.after(() => i18nMgr.setLanguage('cn'));
+  for (const language of ['cn', 'zh', 'en', 'pt']) {
+    i18nMgr.setLanguage(language);
+    for (const code of [1, 2, 3]) {
+      let calls = 0;
+      await assert.rejects(getRoomLocation(new AbortController().signal, {
+        getCurrentPosition(_success, failure) { calls++; failure({ code, message: 'PRIVATE_BROWSER_DETAIL' }); },
+      }), error => {
+        const unauthorized = i18nMgr.Get('Gps_Unauthorized_Tip');
+        const message = code === 1 ? unauthorized : i18nMgr.Get('ServerErrorCode_10026', [], unauthorized);
+        assert.ok(error.message.startsWith(message));
+        assert.match(error.message, new RegExp(`（${code}-\\d+\\.\\ds）$`));
+        assert.ok(!error.message.includes('PRIVATE_BROWSER_DETAIL'));
+        return true;
+      });
+      assert.equal(calls, code === 1 ? 1 : 2);
+    }
+  }
+});
+
+test('a native timeout screenshot reports total acquisition time across the initial and recovery attempts', async t => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  await assert.rejects(getRoomLocation(new AbortController().signal, {
+    getCurrentPosition(_success, failure) { now = 20000; failure({ code: 3 }); },
+    watchPosition(_success, failure) { now = 50000; failure({ code: 3 }); return 0; },
+    clearWatch() {},
+  }), error => {
+    assert.equal(error.reason, 'timeout');
+    assert.equal(error.browserCode, 3);
+    assert.ok(error.message.endsWith('（3-50.0s）'));
+    return true;
+  });
+});
+
+test('local API and invalid-position errors do not invent native browser codes', async () => {
+  for (const [api, code] of [
+    [undefined, 'API'],
+    [{ getCurrentPosition() { throw new Error('PRIVATE_API_DETAIL'); } }, 'API'],
+    [{ getCurrentPosition(success) { success(position({ coords: { latitude: NaN, longitude: 113.9, accuracy: 20 } })); } }, 'DATA'],
+  ]) {
+    await assert.rejects(getRoomLocation(new AbortController().signal, api), error => {
+      assert.equal(error.browserCode, undefined);
+      assert.match(error.message, new RegExp(`（${code}-\\d+\\.\\ds）$`));
+      assert.ok(!error.message.includes('PRIVATE_API_DETAIL'));
+      return true;
+    });
+  }
+});
+
 test('cancellation after a transient failure prevents the automatic retry', async () => {
   const controller = new AbortController();
   let calls = 0;
@@ -306,7 +358,12 @@ test('repeated unavailable callbacks do not extend the recovery watch indefinite
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const recovery = recoveryWatch();
   const pending = getRoomLocation(new AbortController().signal, recovery.api);
-  const rejected = assert.rejects(pending, error => error instanceof RoomLocationError && error.reason === 'timeout');
+  const rejected = assert.rejects(pending, error => {
+    assert.equal(error.reason, 'timeout');
+    assert.equal(error.browserCode, undefined, 'the application recovery deadline is not a native browser error');
+    assert.match(error.message, /（TIMEOUT-\d+\.\ds）$/);
+    return true;
+  });
   await tick();
   recovery.failure({ code: 2 });
   t.mock.timers.tick(20000);
@@ -325,6 +382,30 @@ test('a recovery watch still excludes permission waiting from its application de
   assert.deepEqual(recovery.cleared, []);
   recovery.success(position());
   assert.deepEqual(await pending, { latitude: '22.5', longitude: '113.9' });
+  assert.deepEqual(recovery.cleared, [7]);
+});
+
+test('switching to Settings to change networks does not consume the recovery window', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const page = new EventTarget(); page.visibilityState = 'visible';
+  page.documentElement = { hasAttribute: () => false };
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: page });
+  t.after(() => previous ? Object.defineProperty(globalThis, 'document', previous) : delete globalThis.document);
+  const recovery = recoveryWatch();
+  const pending = getRoomLocation(new AbortController().signal, recovery.api);
+  await tick(); recovery.failure({ code: 2 });
+  t.mock.timers.tick(20000);
+  page.visibilityState = 'hidden'; page.dispatchEvent(new Event('visibilitychange'));
+  t.mock.timers.tick(60000);
+  assert.deepEqual(recovery.cleared, []);
+  page.visibilityState = 'visible'; page.dispatchEvent(new Event('visibilitychange'));
+  t.mock.timers.tick(5000);
+  recovery.success(position());
+  assert.deepEqual(await pending, { latitude: '22.5', longitude: '113.9' });
+  assert.deepEqual(recovery.cleared, [7]);
+  page.dispatchEvent(new Event('visibilitychange'));
+  t.mock.timers.tick(60000);
   assert.deepEqual(recovery.cleared, [7]);
 });
 
@@ -448,6 +529,7 @@ test('temporary location failure stays in the buy-in dialog and the same Confirm
   assert.equal(calls, 2);
   assert.equal(buyIn.data.state.step, 'amount');
   assert.match(buyIn.data.state.error, /精准定位|无法获取您的位置/);
+  assert.match(buyIn.data.state.error, /（2-\d+\.\ds）$/);
   assert.equal(buyIn.data.state.busy, false);
   assert.equal(c.host.current.entered, true);
   assert.equal(updates.some(update => update.type === 'closed'), false);
