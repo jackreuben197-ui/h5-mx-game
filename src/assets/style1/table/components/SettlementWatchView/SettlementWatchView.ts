@@ -4,6 +4,7 @@ import type { TableSnapshot } from '../../../../../core/types.js';
 import { i18nMgr } from '../../../../../i18n/i18nMgr.js';
 import { SpriteAtlas } from '../../SpriteAtlas.js';
 import { element } from '../../dom.js';
+import { FeeCurrencyIcon } from '../FeeCurrencyIcon/FeeCurrencyIcon.js';
 
 /** CC UIOtherBndings.view: live hand-end actions, separate from replay purchase. */
 export class SettlementWatchView {
@@ -22,7 +23,7 @@ export class SettlementWatchView {
     const title=element('span','mx-settlement-watch-title');
     title.textContent=i18nMgr.Get(key,[],fallback);
     const cost=element('span','mx-settlement-watch-price');
-    const diamond=element('span','mx-settlement-watch-diamond');SpriteAtlas.paint(diamond,config.paths.recordDiamond);
+    const diamond=FeeCurrencyIcon.create('mx-settlement-watch-diamond');
     const amount=element('span','mx-settlement-watch-amount');cost.append(diamond,amount);
     button.append(background,title,cost);
     button.onclick=async()=>{
@@ -40,6 +41,7 @@ export class SettlementWatchView {
     const price=(button:HTMLButtonElement,cost:number|undefined,free:boolean|undefined)=>{
       const line=button.querySelector<HTMLElement>('.mx-settlement-watch-price')!;
       line.hidden=!!watch?.privateUc&&(cost??0)===0;
+      FeeCurrencyIcon.paint(button.querySelector<HTMLElement>('.mx-settlement-watch-diamond')!,!!watch?.privateUc);
       const value=button.querySelector<HTMLElement>('.mx-settlement-watch-amount')!;
       value.textContent=free?i18nMgr.Get('UIMIneVIPFreeTip',[],'免费'):String(cost??0);
     };

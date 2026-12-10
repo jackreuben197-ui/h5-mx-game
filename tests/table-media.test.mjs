@@ -10,7 +10,7 @@ import {pb} from './helpers/protocol-fixture.mjs';
 const config=(type,mode,...switches)=>new VideoAntiCheatConfig(type,30,mode,...(switches.length?switches:[true,true,true,true,true,true,true]),1,1);
 // Run the room lifecycle against SDK/device boundaries; count live capture, not just UI flags.
 function mediaFixture(t,type=2,mode=0,record={}){
- const data=new ProtocolRoomData(),abort=new AbortController(),global=new GlobalConfigStore(),errors=[],tracks=[],clients=[];
+ const data=new ProtocolRoomData(),abort=new AbortController(),global=new GlobalConfigStore(),errors=[],tracks=[],clients=[],audioConfigs=[],subscriptions=[];
  data.record={...new pb.RoomRecord().toObject(),rid:42,antiCheatType:type,antiCheatVideoType:mode,...record};
  data.snapshot={playersList:[{seatId:1,userRid:8},{seatId:2,userRid:9}],myInfo:{seatId:1},operatorList:[]};
  function createTrack(kind){
@@ -41,17 +41,17 @@ function mediaFixture(t,type=2,mode=0,record={}){
      this.published.push(...list);
     },
     async unpublish(value){const list=Array.isArray(value)?value:[value];this.published=this.published.filter(track=>!list.includes(track));},
-    async subscribe(user,kind){user[`${kind}Track`]={isPlaying:false,plays:0,setVolume(){},play(){this.isPlaying=true;this.plays++;},stop(){this.isPlaying=false;},getVolumeLevel:()=>0};}
+    async subscribe(user,kind){subscriptions.push([user.uid,kind]);user[`${kind}Track`]={isPlaying:false,plays:0,volumes:[],setVolume(volume){this.volumes.push(volume);},play(){this.isPlaying=true;this.plays++;},stop(){this.isPlaying=false;},getVolumeLevel:()=>0};}
    };
    clients.push(client);return client;
   },
-  async createMicrophoneAudioTrack(){return createTrack('audio');},
+  async createMicrophoneAudioTrack(config){audioConfigs.push(config);return createTrack('audio');},
   async createCameraVideoTrack(){return createTrack('video');}
  };
  const media=new TableMedia(data,8,{async request(){return 'test-token';}},global,abort.signal,error=>errors.push(error),0);
  media.loadSdk=async()=>({default:sdk});
  t.after(async()=>{abort.abort();await media.queue;});
- return {media,data,global,abort,errors,tracks,clients,sdk,createTrack,
+ return {media,data,global,abort,errors,tracks,clients,sdk,createTrack,audioConfigs,subscriptions,
   get captures(){return tracks.filter(track=>track.kind==='audio'&&track.getMediaStreamTrack().readyState==='live').length;},
   async join(){media.sync();await media.queue;assert.equal(media.joined,true);}
  };
@@ -122,6 +122,7 @@ test('voice room listens without capture; repeated mic toggles stop and restart 
   assert.equal(remote.audioTrack.isPlaying,true);
  }
  await media.toggle('voice');
+ assert.deepEqual(f.audioConfigs,[{encoderConfig:'speech_standard'}],'conversation must use the speech encoder profile');
  const audio=media.audio;
  f.data.snapshot.myInfo.seatId=0;media.sync();await media.queue;
  assert.equal(audio.closed,true);assert.equal(f.captures,0);
@@ -165,4 +166,42 @@ test('failed device restart releases a partially acquired microphone and can ret
  await assert.rejects(f.media.toggle('voice'),/device restart failed/);
  assert.equal(f.captures,0);assert.equal(audio.closed,true);assert.equal(f.media.microphone,false);
  await f.media.toggle('voice');assert.equal(f.captures,1);assert.equal(f.media.microphoneActive,true);
+});
+
+test('unchanged nine-player room updates do not reconfigure playback or multiply media renders',async(t)=>{
+ const f=mediaFixture(t);await f.join();clearInterval(f.media.volumeTimer);
+ const users=Array.from({length:8},(_,i)=>({uid:i+9,hasAudio:true}));
+ f.data.snapshot.playersList=[{seatId:1,userRid:8},...users.map((user,i)=>({seatId:i+2,userRid:user.uid}))];
+ f.clients[0].remoteUsers.push(...users);
+ await Promise.all(users.map(user=>f.media.subscribe(user)));
+ let changes=0;f.media.on(TableMedia.CHANGE,()=>changes++);
+ for(let i=0;i<100;i++){f.media.sync();await Promise.all([...f.media.subscribing.values()]);}
+ assert.equal(changes,100,'only the room update should notify; already subscribed peers do not each re-render');
+ assert.equal(f.subscriptions.length,8);
+ for(const user of users){assert.deepEqual(user.audioTrack.volumes,[100]);assert.equal(user.audioTrack.plays,1);}
+ await f.media.toggleRemote('audio',9);assert.deepEqual(users[0].audioTrack.volumes,[100,0]);
+ for(let i=0;i<5;i++){f.media.sync();await Promise.all([...f.media.subscribing.values()]);}
+ assert.deepEqual(users[0].audioTrack.volumes,[100,0]);
+ await f.media.toggleRemote('audio',9);assert.deepEqual(users[0].audioTrack.volumes,[100,0,100]);
+});
+
+test('muted remote audio is excluded from speaker polling',async(t)=>{
+ t.mock.timers.enable({apis:['setInterval']});
+ const f=mediaFixture(t);await f.join();
+ const user={uid:9,hasAudio:true};f.clients[0].remoteUsers.push(user);await f.media.subscribe(user);
+ user.audioTrack.getVolumeLevel=()=>.9;
+ t.mock.timers.tick(300);assert.deepEqual([...f.media.speaking],[9]);
+ await f.media.toggleRemote('audio',9);
+ t.mock.timers.tick(300);assert.deepEqual([...f.media.speaking],[]);
+});
+
+test('republishing a retained remote track still notifies the microphone view',async(t)=>{
+ const f=mediaFixture(t);await f.join();clearInterval(f.media.volumeTimer);
+ const user={uid:9,hasAudio:false};f.clients[0].remoteUsers.push(user);
+ await f.clients[0].subscribe(user,'audio');
+ let changes=0;f.media.on(TableMedia.CHANGE,()=>changes++);
+ user.hasAudio=true;f.clients[0].handlers.get('user-published')(user,'audio');
+ await f.media.subscribe(user);await Promise.resolve();
+ assert.equal(f.media.audioEnabled(9),true);assert.ok(changes>0);
+ assert.equal(f.subscriptions.length,1,'an existing track does not need a duplicate subscription');
 });

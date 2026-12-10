@@ -17,6 +17,7 @@ import { element } from '../../dom.js';
 import { SpriteAtlas } from '../../SpriteAtlas.js';
 import { CardView } from '../CardView/CardView.js';
 import { DialogSurface } from '../DialogSurface/DialogSurface.js';
+import { FeeCurrencyIcon } from '../FeeCurrencyIcon/FeeCurrencyIcon.js';
 const normal = resourceURL(config.paths.insuranceOption);
 const selected = resourceURL(config.paths.insuranceOptionSelected);
 const displayOrder = [PoolType.THIRD, PoolType.HALF, PoolType.ALL, PoolType.EIGHTH, PoolType.FIFTH, PoolType.MIN_MONEY];
@@ -32,6 +33,7 @@ export class InsuranceView {
   private delay = element('button', 'mx-insurance-delay');
   private delayRing = element('span', 'mx-insurance-delay-ring');
   private delayCost = element('span', 'mx-insurance-delay-cost');
+  private delayCurrency = FeeCurrencyIcon.create('mx-insurance-delay-diamond');
   private delayTotal = 0;
   private lastDelay = 0;
   private cancel = element('button', 'mx-insurance-cancel');
@@ -46,8 +48,7 @@ export class InsuranceView {
   private timer: ReturnType<typeof setInterval>;
   constructor(private records: SpecialOperations, private actions: SeatingActions, private failed: (error: unknown) => void) {
     const footer = element('footer', 'mx-insurance-footer');
-    const diamond=element('span','mx-insurance-delay-diamond');SpriteAtlas.paint(diamond,config.paths.recordDiamond);
-    this.delay.append(this.delayRing,diamond,this.delayCost);
+    this.delay.append(this.delayRing,this.delayCurrency,this.delayCost);
     this.cancel.style.backgroundImage = `url("${normal}")`;
     SpriteAtlas.paint(this.buy, config.paths.dialogConfirm);
     i18nLabel.bind(this.buy, () => i18nMgr.Get('adaptation10326', [], '购买'));
@@ -183,6 +184,8 @@ export class InsuranceView {
     this.delay.disabled = this.delayPending || operator.delayTimes >= global.resolveGameDelayTimes(room?.limitDelayTimes);
     const ext = diamonds.getDiamondConfigTypeExt(room?.originType ?? 0, room?.shareTable ?? 0, false, Math.min(5, operator.delayTimes + 1));
     const cost = diamonds.getPrice(2, ext, this.records.data.snapshot?.roomInfo?.smallBlind ?? 0, global.isChannelDiamondFreeMode);
+    FeeCurrencyIcon.paint(this.delayCurrency,global.isChannelDiamondFreeMode);
+    this.delayCurrency.hidden=global.isChannelDiamondFreeMode&&!cost;
     if(operator.delayTimes!==this.lastDelay){this.delayTotal+=this.lastDelay===0?30:20;this.lastDelay=operator.delayTimes;}
     this.delayCost.textContent=global.isChannelDiamondFreeMode&&!cost?'':String(cost);
     this.delayRing.style.maskImage=`conic-gradient(#000 ${Math.min(1,left/this.delayTotal)*360}deg,transparent 0deg)`;

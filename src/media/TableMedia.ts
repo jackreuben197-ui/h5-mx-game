@@ -1,4 +1,4 @@
-import type { IAgoraRTCClient, IAgoraRTCRemoteUser, ILocalAudioTrack, ILocalVideoTrack, IRemoteVideoTrack } from 'agora-rtc-sdk-ng';
+import type { IAgoraRTCClient, IAgoraRTCRemoteUser, ILocalAudioTrack, ILocalVideoTrack, IRemoteAudioTrack, IRemoteVideoTrack } from 'agora-rtc-sdk-ng';
 import { EventSource } from '../binding/EventSource.js';
 import type { ProtocolRoomData } from '../data/ProtocolRoomData.js';
 import type { GlobalConfigStore } from '../data/GlobalConfigStore.js';
@@ -42,7 +42,8 @@ export class TableMedia extends EventSource {
   private blockedAudio = new Set<number>();
   private lastOrder = false;
   private volumeTimer?: ReturnType<typeof setInterval>;
-  private resumeAudio=()=>{for(const user of this.client?.remoteUsers??[])if(user.audioTrack&&!user.audioTrack.isPlaying)user.audioTrack.play();};
+  private playbackVolumes=new WeakMap<IRemoteAudioTrack,number>();
+  private resumeAudio=()=>{for(const user of this.client?.remoteUsers??[])if(this.remoteMicrophone&&!this.blockedAudio.has(Number(user.uid))&&user.audioTrack&&!user.audioTrack.isPlaying)user.audioTrack.play();};
   constructor(readonly data: ProtocolRoomData, readonly uid: number, private http: HttpClient,
     private global: GlobalConfigStore, private signal: AbortSignal, private notify: (message: string) => void,
     private matchID: number) {
@@ -83,7 +84,7 @@ export class TableMedia extends EventSource {
     if(!enabled)return;
     const {default:AgoraRTC}=await this.loadSdk();
     if(!valid())return;
-    const audio=await AgoraRTC.createMicrophoneAudioTrack();
+    const audio=await AgoraRTC.createMicrophoneAudioTrack({encoderConfig:AgoraConfig.audioEncoder});
     if(!valid()){audio.close();return;}
     this.audio=audio;this.audioInterrupted=false;
     const refresh=()=>{
@@ -152,7 +153,7 @@ export class TableMedia extends EventSource {
       const client=this.client=AgoraRTC.createClient({mode:'rtc',codec:'vp8'});
       const channel=`rtc_d_1-${this.matchID}-${this.data.record!.rid}`;
       client.on('token-privilege-will-expire',()=>{void this.token(channel).then(token=>{if(valid())return client.renewToken(token);}).catch(error=>this.fail(error));});
-      client.on('user-published',user=>{if(valid())void this.subscribe(user).catch(error=>this.fail(error));});
+      client.on('user-published',user=>{if(valid())void this.subscribe(user).then(()=>{if(valid())this.changed();}).catch(error=>this.fail(error));});
       client.on('user-unpublished',(user,kind)=>{if(kind==='video')user.videoTrack?.stop();else user.audioTrack?.stop();this.changed();});
       client.on('user-left',user=>{user.videoTrack?.stop();user.audioTrack?.stop();this.speaking.delete(Number(user.uid));this.changed();});
       client.on('connection-state-change',()=>this.changed());
@@ -175,7 +176,10 @@ export class TableMedia extends EventSource {
       if(this.config.isOptionalVideoMaskMode&&mine.videoMaskId!==this.maskId)await this.saveMask(this.maskId);
       this.volumeTimer=setInterval(()=>{
         let uid=0,volume=0;
-        for(const user of client.remoteUsers){const level=user.audioTrack?.getVolumeLevel()??0;if(level>volume){volume=level;uid=Number(user.uid);}}
+        for(const user of client.remoteUsers){
+          if(!this.remoteMicrophone||this.blockedAudio.has(Number(user.uid))||!user.hasAudio)continue;
+          const level=user.audioTrack?.getVolumeLevel()??0;if(level>volume){volume=level;uid=Number(user.uid);}
+        }
         if(this.audio?.enabled&&!this.audio.muted){const level=this.audio.getVolumeLevel();if(level>volume){volume=level;uid=this.uid;}}
         if(volume<0.6)uid=0;
         const interrupted=!!this.audio&&(this.audio.getMediaStreamTrack().muted||this.audio.getMediaStreamTrack().readyState!=='live');
@@ -195,12 +199,17 @@ export class TableMedia extends EventSource {
     const existing=this.subscribing.get(key);if(existing)return existing;
     const valid=()=>!this.disposed&&this.client===client&&generation===this.generation&&this.data.snapshot?.playersList.some(p=>p.userRid===uid);
     const task=(async()=>{
+      const video=user.videoTrack,audio=user.audioTrack;
       if(user.hasVideo&&this.remoteCamera&&!this.blockedVideo.has(uid)&&!user.videoTrack)await client.subscribe(user,'video');
       if(!valid()){user.videoTrack?.stop();return;}
       if(user.hasAudio&&!user.audioTrack)await client.subscribe(user,'audio');
       if(!valid()){user.audioTrack?.stop();return;}
-      if(user.audioTrack){user.audioTrack.setVolume(this.remoteMicrophone&&!this.blockedAudio.has(uid)?100:0);if(!user.audioTrack.isPlaying)user.audioTrack.play();}
-      this.changed();
+      if(user.audioTrack){
+        const volume=this.remoteMicrophone&&!this.blockedAudio.has(uid)?100:0;
+        if(this.playbackVolumes.get(user.audioTrack)!==volume){user.audioTrack.setVolume(volume);this.playbackVolumes.set(user.audioTrack,volume);}
+        if(volume&&!user.audioTrack.isPlaying)user.audioTrack.play();
+      }
+      if(video!==user.videoTrack||audio!==user.audioTrack)this.changed();
     })().finally(()=>this.subscribing.delete(key));
     this.subscribing.set(key,task);return task;
   }

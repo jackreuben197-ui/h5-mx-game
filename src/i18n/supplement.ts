@@ -1,5 +1,7 @@
 // MX-only UI strings missing from the shared CC language package.
 export const supplement: Record<string, Record<string, string>> = {
+  // Compatibility with older H5 hosts and packaged runtimes lacking UICommon_Coin.
+  UICommon_Coin:{cn:'币',zh:'幣',en:'Coins',pt:'Moedas'},
   MX_CoverHand:{cn:'盖住手牌',zh:'蓋住手牌',en:'Cover hand',pt:'Ocultar cartas'},
   MX_OpenHand:{cn:'打开手牌',zh:'打開手牌',en:'Open hand',pt:'Abrir cartas'},
   MX_TotalDuration:{cn:'总时长',zh:'總時長',en:'Total duration',pt:'Duração total'},

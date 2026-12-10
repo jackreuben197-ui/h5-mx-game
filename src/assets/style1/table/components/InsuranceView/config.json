@@ -8,7 +8,6 @@
   "paths": {
     "insuranceOption": "raw/ui/insuranceOption.png",
     "insuranceOptionSelected": "raw/ui/insuranceOptionSelected.png",
-    "recordDiamond": "raw/ui/recordDiamond.png",
     "dialogConfirm": "raw/ui/dialogConfirm.png"
   },
   "layout": {

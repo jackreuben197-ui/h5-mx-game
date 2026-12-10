@@ -1,0 +1,12 @@
+{
+  "w": "auto",
+  "h": "auto",
+  "anchor": { "x": 0, "y": 0 },
+  "paths": {
+    "diamond": "raw/ui/recordDiamond.png",
+    "clubCoin": "raw/table-tools/chip.png"
+  },
+  "images": { "clubCoin": { "pack": false } },
+  "layout": { "css": {} },
+  "sizing": { "mode": "composite", "root": null }
+}

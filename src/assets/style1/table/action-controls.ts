@@ -11,6 +11,7 @@ import type { Action, TableSnapshot } from '../../../core/types.js';
 import { element as node } from './dom.js';
 import { AutoOperationView } from './components/AutoOperationView/AutoOperationView.js';
 import { SpriteAtlas } from './SpriteAtlas.js';
+import { FeeCurrencyIcon } from './components/FeeCurrencyIcon/FeeCurrencyIcon.js';
 import type { TableConfirmDialog } from './components/TableConfirmDialog/TableConfirmDialog.js';
 /** Fixed-size operation track. Editing never overlays cards or resizes the table. */
 export class ActionControls {
@@ -130,7 +131,7 @@ export class ActionControls {
     SpriteAtlas.paint(this.addTime,'operationExtra');
     const clock=node('span','mx-add-time-clock');SpriteAtlas.paint(clock,'addTimeClock');
     const duration=node('span','mx-add-time-duration','+30s');
-    const costIcon=node('span','mx-add-time-diamond');SpriteAtlas.paint(costIcon,'recordDiamond');
+    const costIcon=FeeCurrencyIcon.create('mx-add-time-diamond');
     const cost=node('span','mx-add-time-cost');
     this.addTime.replaceChildren(node('span','mx-add-time-line'),node('span','mx-add-time-line'));
     this.addTime.children[0]!.append(clock,duration);
@@ -300,6 +301,7 @@ export class ActionControls {
     this.editor.hidden = this.mode !== 'raise';
     this.addTime.hidden=!s?.canAddTime||!actions.length||!this.addTimeCommand;
     if(s?.canAddTime){
+      FeeCurrencyIcon.paint(this.addTime.querySelector<HTMLElement>('.mx-add-time-diamond')!,!!s.privateUc);
       this.addTime.setAttribute('aria-label',`${i18nMgr.Get('MX_AddTime',[],'加时')} +30s ${s.addTimeCost??0}`);
       const price=this.addTime.querySelector('.mx-add-time-cost');if(price)price.textContent=String(s.addTimeCost??0);
       const line=this.addTime.children[1] as HTMLElement;line.hidden=!!s.privateUc&&(s.addTimeCost??0)===0;

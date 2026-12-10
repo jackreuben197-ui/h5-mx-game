@@ -28,6 +28,7 @@
 - 生产短音效由 `AudioSpritePlayer` 缓存 `AudioBuffer`；独立音频使用 `HTMLAudioElement`，不进入整包解码缓存。停止、隐藏或销毁时释放播放实例。BGM 独立加载，表情和道具保留各自音频链路；dev 音频均使用原文件。
 - 视频采用独立文件与 `VideoClipView`/`MediaElementSegment` 秒级片段，不做拼接转码，也不将 WebRTC 摄像头流混入静态资源包。
 - 实时语音默认闭麦入桌时不创建麦克风轨道，首次开麦才采集并发布；闭麦使用 `setEnabled(false)` 停止设备采集，重开使用 `setEnabled(true)`，音频轨道不混用 `setMuted`。远端收听独立于本地采集；站起、离桌及过期的异步采集结果须关闭轨道，视频强制开麦、随机验证和麦序仍沿用原配置。
+- 实时通话使用 `speech_standard` 编码配置。媒体订阅状态不变时不重复设置远端音量或按远端人数逐次通知 UI；说话状态刷新复用控件与多语言绑定，只修改变化的图标/属性。`tests/fixtures/verify-voice-load.mjs` 使用真实媒体视图和模拟 RTC 边界检查更新负载，不能替代 iPhone 温度、功耗或通话听感验收。
 - H5 在独立仓库维护；开发和发布通过 `scripts/h5-workspace.mjs` 统一默认读取同级 `../h5-game`，支持 `MX_H5_ROOT` 指定其他工作区，缺少依赖时直接报错。旧的 `deps/h5-game` 已从 MX Git 索引移除并加入忽略规则，本地文件可保留；不再向副本复制 H5 改动，也不将其作为默认构建回退。H5 改动只在 H5 仓库提交。发布来源通过 `releaseSource` 记录实际 H5 仓库自身提交号。
 
 ## 布局坐标与本人区域

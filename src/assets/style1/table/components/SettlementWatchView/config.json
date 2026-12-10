@@ -6,8 +6,7 @@
     "y": 0
   },
   "paths": {
-    "operationExtra": "raw/ui/operationExtra.png",
-    "recordDiamond": "raw/ui/recordDiamond.png"
+    "operationExtra": "raw/ui/operationExtra.png"
   },
   "layout": {
     "css": {
