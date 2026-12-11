@@ -27,7 +27,7 @@ test('original keeps fixed sizes but shares card faces and the chosen quick-bet 
   assert.equal(settings.tableSliderSubmit,'confirm');
   assert.equal(settings.tableShortcuts.length,5);
   assert.equal(settings.tableShortcuts[1].name,'79%');
-  assert.deepEqual([settings.tableAppearance.cardBack,settings.tableAppearance.publicCardSize,settings.tableAppearance.tableTextSize,settings.tableAppearance.betButtonSize],['original',100,100,100]);
+  assert.deepEqual([settings.tableAppearance.cardBack,settings.tableAppearance.publicCardSize,settings.tableAppearance.tableTextSize,settings.tableAppearance.betButtonSize],['red',100,100,100]);
   for(const layout of ['classic','balanced','oval']){
     settings.updateAppearance({layout});
     assert.equal(settings.supportsLayoutCustomization,true);
@@ -186,7 +186,7 @@ test('appearance rejects corrupt choices and duplicate changes do not notify',()
   settings.updateAppearance({layout:'classic',publicCardSize:110,tableTextSize:90,betButtonSize:105});
   settings.updateAppearance({layout:'classic',publicCardSize:110});assert.equal(changes,1);
   settings.updateAppearance({layout:'broken',publicCardSize:NaN,tableTextSize:200,betButtonSize:0,feltColor:'url(secret)',cardBack:'missing'});
-  assert.deepEqual(settings.appearance,{layout:'balanced',style:'solid',feltColor:'#079d80',cardBack:'original',publicCardSize:100,tableTextSize:100,betButtonSize:100});
+  assert.deepEqual(settings.appearance,{layout:'balanced',style:'solid',feltColor:'#079d80',cardBack:'red',publicCardSize:100,tableTextSize:100,betButtonSize:100});
 });
 
 

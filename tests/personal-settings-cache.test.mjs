@@ -33,6 +33,25 @@ function snapshot(settings) {
   };
 }
 
+test('all layouts default to red backs and legacy defaults migrate without replacing saved colors',t=>{
+  const values=storage(t);
+  const fresh=new TexasGamePersonalSettings('mx');fresh.setAccount(101);
+  for(const layout of ['original','classic','balanced','oval']){
+    fresh.updateAppearance({layout});
+    assert.equal(fresh.appearance.cardBack,'red');
+    assert.equal(fresh.tableAppearance.cardBack,'red');
+  }
+  const key='moyu_TABLE_PREFERENCES:v1:mx:102';
+  const saved={...fresh.appearance,layout:'classic',cardBack:'original',publicCardSize:110};
+  values.set(key,JSON.stringify({TABLE_APPEARANCE:saved}));
+  const reloaded=new TexasGamePersonalSettings('mx');reloaded.setAccount(102);
+  assert.deepEqual(reloaded.appearance,{...saved,cardBack:'red'});
+  reloaded.updateAppearance({cardBack:'blue'});
+  const restored=new TexasGamePersonalSettings('mx');restored.setAccount(102);
+  assert.equal(restored.appearance.cardBack,'blue');
+  restored.setAccount(101);assert.equal(restored.appearance.cardBack,'red');
+});
+
 test('all table preferences survive reload and stay isolated by account and brand',t=>{
   storage(t);
   const original=new TexasGamePersonalSettings('mx');original.setAccount(101);

@@ -28,7 +28,7 @@ export interface TableAppearance {
     tableTextSize: number;
     betButtonSize: number;
 }
-const defaultAppearance = (): TableAppearance => ({layout:'balanced',style:'solid',feltColor:TABLE_FELT_COLORS[0],cardBack:'original',publicCardSize:100,tableTextSize:100,betButtonSize:100});
+const defaultAppearance = (): TableAppearance => ({layout:'balanced',style:'solid',feltColor:TABLE_FELT_COLORS[0],cardBack:'red',publicCardSize:100,tableTextSize:100,betButtonSize:100});
 export interface ShortCut {
     name: string;
     percent: number;
@@ -90,10 +90,10 @@ export class TexasGamePersonalSettings extends EventSource {
     @observable(TexasGamePersonalSettings.APPEARANCE_CHANGE)
     appearance: Readonly<TableAppearance> = defaultAppearance();
     get supportsLayoutCustomization(): boolean { return this.appearance.layout !== 'original'; }
-    // 初代保留预设牌背与显示尺寸；桌布风格和颜色由四布局共用。
+    // 初代固定使用红色牌背与显示尺寸；桌布风格和颜色由四布局共用。
     get tableAppearance(): Readonly<TableAppearance> {
         if (this.supportsLayoutCustomization) return this.appearance;
-        return {...this.appearance, cardBack:'original', publicCardSize:100, tableTextSize:100, betButtonSize:100};
+        return {...this.appearance, cardBack:'red', publicCardSize:100, tableTextSize:100, betButtonSize:100};
     }
     get tableCardType(): PokerCardType { return this.pokerCardType; }
     get tableSliderSubmit(): 'release' | 'confirm' { return this.supportsLayoutCustomization ? this.sliderSubmit : 'confirm'; }
@@ -137,7 +137,7 @@ export class TexasGamePersonalSettings extends EventSource {
         const layout=this.availableLayouts.includes(p.layout as TableLayoutId)?p.layout!:(this.availableLayouts.includes('balanced')?'balanced':this.availableLayouts[0]??'original');
         const size=(v:unknown)=>TABLE_SIZE_STEPS.includes(v as 100)?v as number:100;
         if(p.feltColor==='#8b72b5')p={...p,feltColor:'#57427f'};
-        return {layout,style:p.style==='solid'?'solid':'legacy',feltColor:TABLE_FELT_COLORS.includes(p.feltColor as typeof TABLE_FELT_COLORS[number])?p.feltColor!:this.defaultFelt,cardBack:p.cardBack==='original'||TABLE_CARD_BACKS.includes(p.cardBack as 'red')?p.cardBack!:'original',publicCardSize:size(p.publicCardSize),tableTextSize:size(p.tableTextSize),betButtonSize:size(p.betButtonSize)};
+        return {layout,style:p.style==='solid'?'solid':'legacy',feltColor:TABLE_FELT_COLORS.includes(p.feltColor as typeof TABLE_FELT_COLORS[number])?p.feltColor!:this.defaultFelt,cardBack:TABLE_CARD_BACKS.includes(p.cardBack as 'red')?p.cardBack!:'red',publicCardSize:size(p.publicCardSize),tableTextSize:size(p.tableTextSize),betButtonSize:size(p.betButtonSize)};
     }
     public static readonly SLIDER_SUBMIT_CHANGE = 'SLIDER_SUBMIT_CHANGE';
     @observable(TexasGamePersonalSettings.SLIDER_SUBMIT_CHANGE)
