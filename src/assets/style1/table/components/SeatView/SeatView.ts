@@ -32,14 +32,14 @@ export class SeatView implements SeatComponent {
   private previous?: SeatState;
   private handCovered=false;
   private effects: SeatEffectView;
-  constructor(data: SeatData, originDelta: (group: HTMLElement) => { x: number; y: number }, effects?: SeatEffects) {
+  constructor(data: SeatData, originDelta: (group: HTMLElement) => { x: number; y: number }, effects?: SeatEffects, animateDeal = true) {
     this.root.dataset.seat = String(data.id);
     this.betRoot.dataset.seat = String(data.id);
     localFrame(this.betRoot,config.w,config.h,config.anchor.x,config.anchor.y);
     this.actionRoot.dataset.seat=String(data.id);
     this.identity = new SeatIdentityView(data.id);
     place(this.identity.root,config.identity.x,config.identity.y);
-    this.cards = new HandCardsView(originDelta);
+    this.cards = new HandCardsView(originDelta, animateDeal);
     SpriteAtlas.paint(this.dealer, config.paths.dealer);
     this.root.append(this.identity.root, this.cards.root, this.bet.root, this.dealer);
     this.effects = new SeatEffectView(data.id, this.root, effects,this.actionRoot);
