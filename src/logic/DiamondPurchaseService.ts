@@ -48,6 +48,9 @@ export class DiamondPurchaseService implements DiamondPurchase {
     return {...catalog,balance:this.session?.diamonds??wallet.diamonds_wallet.diamonds,isTrader,isApplying:!!applying?.list.length};
   }
   async order(request:DiamondOrderRequest):Promise<DiamondReceipt>{
+    if(typeof window!=='undefined'&&(window as unknown as Record<string,unknown>).__MX_PARTNER_HIDE_RECHARGE__){
+      throw new Error('partner user cannot recharge on platform');
+    }
     const result=await this.http.request<DiamondReceipt>('/api/order/user/usdt/recharge',request,{signal:this.signal});
     this.signal.throwIfAborted();this.invalidate();return result;
   }
