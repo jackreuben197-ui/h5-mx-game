@@ -88,6 +88,7 @@ export class VoiceSubtitleView {
     this.stack.replaceChildren();
     for (const item of visible) {
       const pill = element('div', 'mx-voice-subtitle-pill');
+      const head = element('div', 'mx-voice-subtitle-pill-head');
       const dot = element('span', 'mx-voice-subtitle-dot');
       dot.style.backgroundColor = this.speakerColor(item.speakerUid);
 
@@ -97,10 +98,12 @@ export class VoiceSubtitleView {
       const badge = element('span', 'mx-voice-subtitle-lang');
       badge.textContent = this.formatLangRoute(item);
 
-      const text = element('span', 'mx-voice-subtitle-text');
+      head.append(dot, speaker, badge);
+
+      const text = element('div', 'mx-voice-subtitle-text');
       text.textContent = item.text || item.originalText;
 
-      pill.append(dot, speaker, badge, text);
+      pill.append(head, text);
       this.stack.append(pill);
     }
 
