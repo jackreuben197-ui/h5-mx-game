@@ -16,6 +16,8 @@ export class H5EntryController {
   private hadTableSession = false;
   private disposed = false;
   private returnPath = '/home';
+  private partnerId = 0;
+  private partnerEntryMode = 0;
   private readonly resumeKey = 'mx.seated-table.v1';
   stateChanged(state: ClientState): void {
     if(this.disposed||state.phase==='destroyed')return;
@@ -25,7 +27,11 @@ export class H5EntryController {
         if(this.disposed||this.game.getState()!==state)return;
         if (state.error) this.toast(state.error);
         this.game.leave();
-        this.transport.send('h5Navigate',{path:this.returnPath,replace:true,ensureVisible:true});
+        if (this.partnerId > 0 && this.partnerEntryMode === 2) {
+          this.transport.send('h5Show', { reason: 'partnerLeaveTable', partnerId: this.partnerId, entryMode: this.partnerEntryMode });
+        } else {
+          this.transport.send('h5Navigate',{path:this.returnPath,replace:true,ensureVisible:true});
+        }
       });
     }
     const leaving=state.phase==='hidden'&&this.hadTableSession;
@@ -74,6 +80,14 @@ export class H5EntryController {
       p = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
     if(message.action==='tableSitdownAuth'){
       if(this.guest?.auth(p.state)&&p.state==='switching')this.game.leave();
+      return;
+    }
+    if(message.action==='syncPartnerMode'){
+      this.partnerId=Number(p.partnerId)||0;
+      this.partnerEntryMode=Number(p.entryMode)||0;
+      if(typeof window!=='undefined'){
+        (window as unknown as Record<string,unknown>).__MX_PARTNER_HIDE_RECHARGE__=this.partnerId>0&&p.hideRecharge!==false;
+      }
       return;
     }
     if(message.action==='exitTable')this.guest?.cancel();
