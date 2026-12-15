@@ -251,6 +251,7 @@ export class TableMedia extends EventSource {
 
       await client.join(AgoraConfig.appId,channel,await this.token(channel),this.uid);
       if(!valid()){await this.leave();return;}
+      void this.reportVoiceLanguage();
       const setting=this.setting;
       await this.setMicrophone(setting.openMicrophone,generation);
       if(!valid()){await this.leave();return;}
@@ -379,11 +380,21 @@ export class TableMedia extends EventSource {
     this.timers.push(setTimeout(()=>this.cancelRandom(),(countdown+duration)*1000));
   }
   private cancelRandom(){this.timers.forEach(clearTimeout);this.timers=[];this.randomStart=0;this.randomEnd=0;}
+  private reportVoiceLanguage():Promise<void> {
+    const lang=i18nMgr.getCurrentLocale()||i18nMgr.language;
+    return this.http.request('/api/user/send_info',{
+      client_language:lang,
+      room_id:this.data.record?.rid??0,
+      match_id:this.matchID,
+    },{signal:this.signal}).then(()=>undefined,()=>undefined);
+  }
   toggleSubtitle():void {
     this.subtitleEnabled=!this.subtitleEnabled;
     if(!this.disposed)this.emit(TableMedia.SUBTITLE);
   }
-  private async handleStreamMessage(_senderUid:number,payload:Uint8Array):Promise<void> {
+  private async handleStreamMessage(senderUid:number,payload:Uint8Array):Promise<void> {
+    // Ignore botmgr's zh-CN-only transcription bot (4293888803); only consume throommgr's translation bot (4293888813).
+    if(senderUid===4293888803)return;
     const entry=await parseAgoraVoiceSubtitle(payload,this.uid,i18nMgr.language);
     if(!entry||this.disposed)return;
     this.voiceTranslationActive=true;
