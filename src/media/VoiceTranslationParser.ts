@@ -21,10 +21,14 @@ export function normalizeViewerLang(i18nLang: string): VoiceLangCode {
 export function normalizeSourceLang(raw?: string): string {
   const v = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
   if (!v) return '';
-  if (v === 'cn' || v === 'zh' || v === 'tw' || v === 'hk' || v.startsWith('zh-')) return 'zh-CN';
-  if (v === 'en' || v.startsWith('en-')) return 'en-US';
-  if (v === 'pt' || v === 'br' || v.startsWith('pt-')) return 'pt-BR';
+  if (v === 'cn' || v === 'zh' || v === 'tw' || v === 'hk' || stringsPrefix(v, 'zh-')) return 'zh-CN';
+  if (v === 'en' || stringsPrefix(v, 'en-')) return 'en-US';
+  if (v === 'pt' || v === 'br' || stringsPrefix(v, 'pt-')) return 'pt-BR';
   return raw || '';
+}
+
+function stringsPrefix(value: string, prefix: string): boolean {
+  return value.startsWith(prefix);
 }
 
 export function shortLangTag(lang: string): string {
@@ -55,58 +59,115 @@ interface RawTranslationItem {
   lang?: string;
   language?: string;
   text?: string;
+  texts?: string | string[];
   isFinal?: boolean;
   is_final?: boolean;
 }
+
+type RawTranslationsField = Record<string, string> | RawTranslationItem | RawTranslationItem[];
 
 interface RawSttMessage {
   data_type?: string;
   uid?: number | string;
   language?: string;
   source_lang?: string;
+  sourceLang?: string;
   text?: string;
+  time?: number;
   textTs?: number;
+  text_ts?: number;
   sentenceId?: number;
+  sentence_id?: number;
   isFinal?: boolean;
   is_final?: boolean;
-  translations?: Record<string, string> | RawTranslationItem[];
+  trans?: RawTranslationsField;
+  translations?: RawTranslationsField;
+  translation?: {
+    uid?: number | string;
+    sourceLang?: string;
+    source_lang?: string;
+    language?: string;
+    time?: number;
+    textTs?: number;
+    text_ts?: number;
+    sentenceId?: number;
+    sentence_id?: number;
+    trans?: RawTranslationsField;
+    translations?: RawTranslationsField;
+    results?: RawTranslationsField;
+  };
   transcript?: {
     uid?: number | string;
     language?: string;
     text?: string;
+    time?: number;
     textTs?: number;
+    text_ts?: number;
     sentenceId?: number;
+    sentence_id?: number;
     isFinal?: boolean;
+    is_final?: boolean;
     results?: RawSegment[];
+    trans?: RawTranslationsField;
+    translations?: RawTranslationsField;
   };
   translate?: {
     uid?: number | string;
     sourceLang?: string;
     source_lang?: string;
+    language?: string;
+    time?: number;
     textTs?: number;
+    text_ts?: number;
     sentenceId?: number;
-    translations?: Record<string, string> | RawTranslationItem[];
-    results?: RawTranslationItem[];
+    sentence_id?: number;
+    trans?: RawTranslationsField;
+    translations?: RawTranslationsField;
+    results?: RawTranslationsField;
   };
 }
 
+function joinTextField(text?: string, texts?: string | string[]): string {
+  if (typeof text === 'string' && text.trim()) return text.trim();
+  if (typeof texts === 'string' && texts.trim()) return texts.trim();
+  if (Array.isArray(texts)) {
+    return texts.map(t => String(t || '').trim()).filter(Boolean).join(' ').trim();
+  }
+  return '';
+}
+
 function pickTranslation(
-  translations: Record<string, string> | RawTranslationItem[] | undefined,
+  translations: RawTranslationsField | undefined,
   viewerLang: VoiceLangCode,
 ): { text: string; isFinal?: boolean } | undefined {
   if (!translations) return undefined;
   if (Array.isArray(translations)) {
     for (const item of translations) {
+      if (!item || typeof item !== 'object') continue;
       const lang = normalizeSourceLang(item.lang || item.language);
-      if (lang === viewerLang && item.text?.trim()) {
-        return { text: item.text.trim(), isFinal: item.isFinal ?? item.is_final };
+      const txt = joinTextField(item.text, item.texts);
+      if (lang === viewerLang && txt) {
+        return { text: txt, isFinal: item.isFinal ?? item.is_final };
       }
     }
     return undefined;
   }
-  for (const [k, v] of Object.entries(translations)) {
-    if (normalizeSourceLang(k) === viewerLang && typeof v === 'string' && v.trim()) {
-      return { text: v.trim() };
+  if (typeof translations === 'object') {
+    // Single Agora v1 trans object: { lang: "en-US", texts: "Hello", is_final: true }
+    const single = translations as RawTranslationItem;
+    if (single.lang || single.language || single.texts !== undefined) {
+      const lang = normalizeSourceLang(single.lang || single.language);
+      const txt = joinTextField(single.text, single.texts);
+      if (lang === viewerLang && txt) {
+        return { text: txt, isFinal: single.isFinal ?? single.is_final };
+      }
+      return undefined;
+    }
+    // Map format: { "en-US": "Hello", "zh-CN": "你好" }
+    for (const [k, v] of Object.entries(translations as Record<string, string>)) {
+      if (normalizeSourceLang(k) === viewerLang && typeof v === 'string' && v.trim()) {
+        return { text: v.trim() };
+      }
     }
   }
   return undefined;
@@ -114,6 +175,7 @@ function pickTranslation(
 
 /**
  * Parses an Agora STT JSON stream-message payload into a viewer-targeted subtitle entry.
+ * Supports Agora STT v1 enableJsonProtocol formats (`trans`, `translate`, `translation`, `translations`, `transcript`).
  * Returns null if the message is not a valid STT payload, is spoken by self, or has no text for viewerLang.
  */
 export async function parseAgoraVoiceSubtitle(
@@ -139,15 +201,26 @@ export async function parseAgoraVoiceSubtitle(
 
   const viewerLang = normalizeViewerLang(viewerI18nLang);
 
-  // Format 1: nested translate object
-  if (msg.translate) {
-    const t = msg.translate;
-    const speakerUid = Number(t.uid ?? msg.uid ?? 0);
+  // Format 1: nested `translate` or `translation` object
+  const nestedTranslate = msg.translate ?? msg.translation;
+  if (nestedTranslate) {
+    const speakerUid = Number(nestedTranslate.uid ?? msg.uid ?? 0);
     if (!speakerUid || speakerUid === myUid) return null;
-    const picked = pickTranslation(t.translations ?? t.results, viewerLang);
+    const picked = pickTranslation(
+      nestedTranslate.trans ?? nestedTranslate.translations ?? nestedTranslate.results,
+      viewerLang,
+    );
     if (!picked) return null;
-    const sourceLang = normalizeSourceLang(t.sourceLang || t.source_lang || msg.language);
-    const sentenceId = t.sentenceId ?? t.textTs ?? now;
+    const sourceLang = normalizeSourceLang(
+      nestedTranslate.sourceLang || nestedTranslate.source_lang || nestedTranslate.language || msg.language,
+    );
+    const sentenceId =
+      nestedTranslate.sentenceId ??
+      nestedTranslate.sentence_id ??
+      nestedTranslate.time ??
+      nestedTranslate.textTs ??
+      nestedTranslate.text_ts ??
+      now;
     return {
       id: `${speakerUid}:${sentenceId}`,
       speakerUid,
@@ -160,14 +233,14 @@ export async function parseAgoraVoiceSubtitle(
     };
   }
 
-  // Format 2: top-level data_type === 'translate'
-  if (msg.data_type === 'translate' || msg.translations) {
+  // Format 2: top-level `data_type === 'translate'` or top-level `trans` / `translations`
+  if (msg.data_type === 'translate' || msg.trans || msg.translations) {
     const speakerUid = Number(msg.uid ?? 0);
     if (!speakerUid || speakerUid === myUid) return null;
-    const picked = pickTranslation(msg.translations, viewerLang);
+    const picked = pickTranslation(msg.trans ?? msg.translations, viewerLang);
     if (!picked) return null;
-    const sourceLang = normalizeSourceLang(msg.source_lang || msg.language);
-    const sentenceId = msg.sentenceId ?? msg.textTs ?? now;
+    const sourceLang = normalizeSourceLang(msg.sourceLang || msg.source_lang || msg.language);
+    const sentenceId = msg.sentenceId ?? msg.sentence_id ?? msg.time ?? msg.textTs ?? msg.text_ts ?? now;
     return {
       id: `${speakerUid}:${sentenceId}`,
       speakerUid,
@@ -180,36 +253,37 @@ export async function parseAgoraVoiceSubtitle(
     };
   }
 
-  // Format 3: nested transcript object (same-language fallback or original text update)
+  // Format 3: nested `transcript` object (may also carry inline `trans`/`translations`)
   if (msg.transcript) {
     const t = msg.transcript;
-    const speakerUid = Number(t.uid ?? 0);
+    const speakerUid = Number(t.uid ?? msg.uid ?? 0);
     if (!speakerUid || speakerUid === myUid) return null;
     const sourceLang = normalizeSourceLang(t.language);
-    const parts = Array.isArray(t.results) && t.results.length > 0 ? t.results : [{ text: t.text, isFinal: t.isFinal }];
-    const text = parts.map(p => (p.text || '').trim()).filter(Boolean).join(' ').trim();
-    if (!text) return null;
-    const isFinal = parts.some(p => p.isFinal || p.is_final);
-    const sentenceId = t.sentenceId ?? t.textTs ?? now;
+    const parts = Array.isArray(t.results) && t.results.length > 0 ? t.results : [{ text: t.text, isFinal: t.isFinal ?? t.is_final }];
+    const original = parts.map(p => (p.text || '').trim()).filter(Boolean).join(' ').trim();
+    const picked = pickTranslation(t.trans ?? t.translations, viewerLang);
+    if (!original && !picked) return null;
+    const isFinal = picked?.isFinal ?? parts.some(p => p.isFinal || p.is_final);
+    const sentenceId = t.sentenceId ?? t.sentence_id ?? t.time ?? t.textTs ?? t.text_ts ?? now;
     return {
       id: `${speakerUid}:${sentenceId}`,
       speakerUid,
       sourceLang,
       targetLang: viewerLang,
-      text: sourceLang === viewerLang ? text : '',
-      originalText: text,
+      text: picked?.text || (sourceLang === viewerLang ? original : ''),
+      originalText: original,
       isFinal,
       timestamp: now,
     };
   }
 
-  // Format 4: flat transcribe packet
+  // Format 4: flat `transcribe` packet
   if (msg.data_type === 'transcribe' && msg.text?.trim()) {
     const speakerUid = Number(msg.uid ?? 0);
     if (!speakerUid || speakerUid === myUid) return null;
     const sourceLang = normalizeSourceLang(msg.language);
     const text = msg.text.trim();
-    const sentenceId = msg.sentenceId ?? msg.textTs ?? now;
+    const sentenceId = msg.sentenceId ?? msg.sentence_id ?? msg.time ?? msg.textTs ?? msg.text_ts ?? now;
     return {
       id: `${speakerUid}:${sentenceId}`,
       speakerUid,
