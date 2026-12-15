@@ -65,7 +65,15 @@ export class VoiceSubtitleView {
   }
 
   @bindEvent(TableMedia.SUBTITLE, 'media')
+  onSubtitle(): void {
+    this.render();
+  }
+
   @bindEvent(TableMedia.CHANGE, 'media')
+  onMediaChange(): void {
+    this.render();
+  }
+
   render(): void {
     const media = this.media;
     const hasActivity = media.joined && (media.voiceTranslationActive || media.subtitleHistory.length > 0);
