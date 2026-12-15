@@ -61,3 +61,37 @@ test('parseAgoraVoiceSubtitle supports gzipped transcript packets', async () => 
   assert.equal(enResult.text, 'Nice hand!');
   assert.equal(enResult.isFinal, true);
 });
+
+test('parseAgoraVoiceSubtitle parses Agora v1 enableJsonProtocol trans object and array', async () => {
+  const objPayload = enc.encode(JSON.stringify({
+    uid: 1841010500,
+    time: 1753359518654,
+    data_type: 'translate',
+    source_lang: 'zh-CN',
+    trans: {
+      is_final: true,
+      lang: 'en-US',
+      texts: 'I am from China.',
+    },
+  }));
+  const resObj = await parseAgoraVoiceSubtitle(objPayload, 1001, 'en', 1700000000000);
+  assert.ok(resObj);
+  assert.equal(resObj.speakerUid, 1841010500);
+  assert.equal(resObj.text, 'I am from China.');
+  assert.equal(resObj.targetLang, 'en-US');
+
+  const arrPayload = enc.encode(JSON.stringify({
+    uid: 1841010500,
+    sentenceId: 77,
+    data_type: 'translate',
+    source_lang: 'zh-CN',
+    trans: [
+      { is_final: true, lang: 'en-US', texts: ['I am', 'from China.'] },
+      { is_final: true, lang: 'pt-BR', texts: ['Eu sou da China.'] },
+    ],
+  }));
+  const resArr = await parseAgoraVoiceSubtitle(arrPayload, 1001, 'pt', 1700000000000);
+  assert.ok(resArr);
+  assert.equal(resArr.text, 'Eu sou da China.');
+  assert.equal(resArr.targetLang, 'pt-BR');
+});
