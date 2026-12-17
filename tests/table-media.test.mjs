@@ -135,6 +135,32 @@ test('voice room listens without capture; repeated mic toggles stop and restart 
  assert.deepEqual(f.standups,[],'normal mic toggles and standing must not be treated as permission loss');
 });
 
+test('voice join completes before language reporting and translation packets update subtitles',async(t)=>{
+ const f=mediaFixture(t),createClient=f.sdk.createClient;
+ let joined=false;
+ f.sdk.createClient=()=>{
+  const client=createClient(),join=client.join;
+  client.join=async(...args)=>{
+   assert.equal(f.httpCalls.some(call=>call.path==='/api/user/send_info'),false);
+   await join.apply(client,args);joined=true;
+  };
+  return client;
+ };
+ await f.join();
+ assert.equal(joined,true);
+ assert.equal(f.clients[0].joinArgs[2],'test-token');
+ const report=f.httpCalls.find(call=>call.path==='/api/user/send_info');
+ assert.ok(report?.body.client_language);assert.equal(report.body.room_id,42);assert.equal(report.body.match_id,0);
+ let subtitles=0;f.media.on(TableMedia.SUBTITLE,()=>subtitles++);
+ const payload=new TextEncoder().encode(JSON.stringify({uid:9,data_type:'translate',source_lang:'en-US',text:'Nice hand!',translations:{'zh-CN':'好牌！'},sentenceId:1,isFinal:true}));
+ const send=f.clients[0].handlers.get('stream-message');
+ send(4293888803,payload);await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(subtitles,0,'the transcription-only bot must remain ignored');
+ send(4293888813,payload);await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(subtitles,1);assert.equal(f.media.latestSubtitle.text,'好牌！');
+ assert.equal(f.media.voiceTranslationActive,true);assert.equal(f.media.subtitleHistory.length,1);
+});
+
 test('forced video room still starts audio and abort releases all capture',async(t)=>{
  const f=mediaFixture(t,3,VideoModel.FULL_TIME);await f.join();
  assert.equal(f.captures,1);assert.equal(f.media.microphoneActive,true);assert.equal(f.media.camera,true);

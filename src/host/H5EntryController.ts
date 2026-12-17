@@ -3,6 +3,7 @@ import { i18nMgr } from '../i18n/i18nMgr.js';
 import type { HostMessage, HostTransport } from './HostTransport.js';
 import type { ClientState, RoomTarget } from '../core/types.js';
 import type { GameClient } from '../GameClient.js';
+import { partnerMode } from './PartnerMode.js';
 /** H5 menu events -> application entry. No DOM creation or protocol decoding here. */
 export class H5EntryController {
   private off: () => void;
@@ -56,6 +57,7 @@ export class H5EntryController {
     } catch { return false; }
   }
   private restore(): void {
+    if(this.partnerId>0&&partnerMode.initializing)return;
     if(this.restoreAttempted||!this.ready||!this.token||!this.userRID||this.game.getState().phase!=='hidden')return;
     this.restoreAttempted=true;
     try {
@@ -85,9 +87,8 @@ export class H5EntryController {
     if(message.action==='syncPartnerMode'){
       this.partnerId=Number(p.partnerId)||0;
       this.partnerEntryMode=Number(p.entryMode)||0;
-      if(typeof window!=='undefined'){
-        (window as unknown as Record<string,unknown>).__MX_PARTNER_HIDE_RECHARGE__=this.partnerId>0&&p.hideRecharge!==false;
-      }
+      partnerMode.set(p, key => this.transport.send('partnerFeatureAction', { key }));
+      this.restore();
       return;
     }
     if(message.action==='exitTable')this.guest?.cancel();
@@ -112,6 +113,8 @@ export class H5EntryController {
       typeof p.token === 'string'
     ) {
       if (this.token && this.token !== p.token) this.game.leave();
+      partnerMode.clearForToken(p.token);
+      if (!p.token || (this.token && this.token !== p.token && !partnerMode.matchesToken(p.token))) { this.partnerId = 0; this.partnerEntryMode = 0; }
       this.token = p.token;
       this.restore();
     }
@@ -194,5 +197,8 @@ export class H5EntryController {
     this.off();
     this.token = '';
     this.currentClubID = 0;
+    this.partnerId = 0;
+    this.partnerEntryMode = 0;
+    partnerMode.clear();
   }
 }
