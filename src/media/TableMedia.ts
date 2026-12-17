@@ -45,9 +45,9 @@ export class TableMedia extends EventSource {
   private identity = '';
   private queue: Promise<unknown> = Promise.resolve();
   private randomActivated = false;
-  get canOpCamera(){return this.setting.canOpCamera||this.randomActivated;}
-  get canOpMicrophone(){return this.setting.canOpMicrophone||this.randomActivated;}
-  get canSwitchMask(){return this.camera&&(this.setting.canSwitchPowerSaving||(this.randomActivated&&this.config.shouldShowVideoMask));}
+  get canOpCamera(){return this.seated&&(this.setting.canOpCamera||this.randomActivated);}
+  get canOpMicrophone(){return this.seated&&(this.setting.canOpMicrophone||this.randomActivated);}
+  get canSwitchMask(){return this.seated&&this.camera&&(this.setting.canSwitchPowerSaving||(this.randomActivated&&this.config.shouldShowVideoMask));}
   private randomStart = 0;
   private randomEnd = 0;
   private timers: ReturnType<typeof setTimeout>[] = [];
@@ -77,7 +77,8 @@ export class TableMedia extends EventSource {
     signal.addEventListener('abort',()=>this.destroy(),{once:true});
   }
   get setting() { return this.config.getSeatedSetting(); }
-  get seated() { return !!this.data.snapshot?.playersList.some(p=>p.userRid===this.uid&&p.seatId===this.data.snapshot?.myInfo?.seatId); }
+  get seated() { return !!this.data.snapshot?.playersList.some(p=>p.userRid===this.uid&&p.seatId>0&&p.seatId===this.data.snapshot?.myInfo?.seatId); }
+  private get canJoin() { return this.config.isInVideoRoom&&!!this.data.record&&!!this.data.snapshot&&(this.seated||this.data.canManageRoom('viewVideo')); }
   private changed() { if(!this.disposed)this.emit(TableMedia.CHANGE); }
   private diagnose(event:string,error?:unknown) {
     // Codes and media state only: never log tokens, channel names or user IDs.
@@ -208,13 +209,13 @@ export class TableMedia extends EventSource {
   }
   sync():void {
     if(this.disposed)return;
-    const identity=this.config.isInVideoRoom&&this.seated?`${this.data.record?.rid}:${this.matchID}:${this.data.snapshot?.myInfo?.seatId}`:'';
+    const identity=this.canJoin?`${this.data.record!.rid}:${this.matchID}:${this.seated?this.data.snapshot!.myInfo!.seatId:'observer'}`:'';
     if(identity!==this.identity){
       this.identity=identity;const generation=++this.generation;
       this.unwatchPermission?.();this.unwatchPermission=undefined;this.captureLost=false;
       this.video?.stop();this.video?.close();this.releaseAudio();
       this.cancelRandom();this.randomActivated=false;this.camera=false;this.microphone=false;this.joined=false;this.changed();
-      if(identity)void this.watchMicrophonePermission(generation);
+      if(identity&&this.seated)void this.watchMicrophonePermission(generation);
       void this.run(async()=>{await this.leave();if(identity&&generation===this.generation&&!this.disposed)await this.join(generation);}).catch(()=>{});
     }
     const ids=new Set(this.data.snapshot?.playersList.map(p=>p.userRid));
@@ -227,19 +228,20 @@ export class TableMedia extends EventSource {
     }
     if(this.joined){
       const own=this.data.snapshot?.operatorList.some(op=>op.seatId===this.data.snapshot?.myInfo?.seatId&&!op.isInsurance&&!op.isAgreeSecondPc)??false;
-      if(this.config.isOrderMode&&own!==this.lastOrder){this.lastOrder=own;void this.setLocal(own,own).catch(()=>{});}
+      if(this.seated&&this.config.isOrderMode&&own!==this.lastOrder){this.lastOrder=own;void this.setLocal(own,own).catch(()=>{});}
       for(const user of this.client?.remoteUsers??[])if(ids.has(Number(user.uid)))void this.subscribe(user).catch(error=>this.fail(error));
     }
     this.changed();
   }
   private async join(generation:number):Promise<void> {
     this.busy=true;this.changed();
-    const valid=()=>!this.disposed&&!this.captureLost&&generation===this.generation&&this.seated;
+    const valid=()=>!this.disposed&&!this.captureLost&&generation===this.generation&&this.canJoin;
     try {
       const {default:AgoraRTC}=await this.loadSdk();
       if(!valid())return;
       AgoraRTC.setLogLevel(3);
       const client=this.client=AgoraRTC.createClient({mode:'rtc',codec:'vp8'});
+      this.remoteCamera=this.setting.enableCamera;this.remoteMicrophone=true;
       const channel=`rtc_d_1-${this.matchID}-${this.data.record!.rid}`;
       client.on('token-privilege-will-expire',()=>{void this.token(channel).then(token=>{if(valid())return client.renewToken(token);}).catch(error=>this.fail(error));});
       client.on('user-published',user=>{if(valid())void this.subscribe(user).then(()=>{if(valid())this.changed();}).catch(error=>this.fail(error));});
@@ -249,22 +251,28 @@ export class TableMedia extends EventSource {
       client.on('user-info-updated',()=>this.changed());
       client.on('stream-message',(uid,payload)=>{if(valid()&&payload instanceof Uint8Array)void this.handleStreamMessage(Number(uid),payload);});
 
-      await client.join(AgoraConfig.appId,channel,await this.token(channel),this.uid);
+      const token=await this.token(channel);
+      if(!valid()){await this.leave();return;}
+      await client.join(AgoraConfig.appId,channel,token,this.uid);
       if(!valid()){await this.leave();return;}
       void this.reportVoiceLanguage();
       const setting=this.setting;
-      await this.setMicrophone(setting.openMicrophone,generation);
-      if(!valid()){await this.leave();return;}
-      if(this.setting.enableCamera)this.video=await AgoraRTC.createCameraVideoTrack({encoderConfig:{...AgoraConfig.encoder}});
-      if(!valid()){await this.leave();return;}
-      await this.video?.setMuted(!setting.openCamera);
-      if(this.video)await client.publish(this.video);
-      if(!valid()){await this.leave();return;}
-      this.joined=true;this.camera=setting.openCamera;this.microphone=setting.openMicrophone;
-      this.remoteCamera=setting.enableCamera;this.remoteMicrophone=true;
-      const mine=this.data.snapshot!.playersList.find(p=>p.userRid===this.uid)!;
-      this.maskId=setting.openPowerSaving?this.config.getVisibleVideoMaskId(mine.videoMaskId||1):0;
-      if(this.config.isOptionalVideoMaskMode&&mine.videoMaskId!==this.maskId)await this.saveMask(this.maskId);
+      // Privileged spectators receive media without acquiring or publishing local devices.
+      if(this.seated){
+        await this.setMicrophone(setting.openMicrophone,generation);
+        if(!valid()){await this.leave();return;}
+        if(setting.enableCamera)this.video=await AgoraRTC.createCameraVideoTrack({encoderConfig:{...AgoraConfig.encoder}});
+        if(!valid()){await this.leave();return;}
+        await this.video?.setMuted(!setting.openCamera);
+        if(!valid()){await this.leave();return;}
+        if(this.video)await client.publish(this.video);
+        if(!valid()){await this.leave();return;}
+        const mine=this.data.snapshot!.playersList.find(p=>p.userRid===this.uid)!;
+        this.maskId=setting.openPowerSaving?this.config.getVisibleVideoMaskId(mine.videoMaskId||1):0;
+        if(this.config.isOptionalVideoMaskMode&&mine.videoMaskId!==this.maskId)await this.saveMask(this.maskId);
+        if(!valid()){await this.leave();return;}
+      }
+      this.joined=true;this.camera=this.seated&&setting.openCamera;this.microphone=this.seated&&setting.openMicrophone;
       this.volumeTimer=setInterval(()=>{
         this.inspectMicrophone();if(!valid())return;
         let uid=0,volume=0;
@@ -286,10 +294,10 @@ export class TableMedia extends EventSource {
   private subscribing=new Map<string,Promise<void>>();
   private subscribe(user:IAgoraRTCRemoteUser):Promise<void> {
     const uid=Number(user.uid),client=this.client,generation=this.generation;
-    if(!client||!this.data.snapshot?.playersList.some(p=>p.userRid===uid))return Promise.resolve();
+    if(!client||!this.canJoin||!this.data.snapshot?.playersList.some(p=>p.userRid===uid))return Promise.resolve();
     const key=`${generation}:${uid}`;
     const existing=this.subscribing.get(key);if(existing)return existing;
-    const valid=()=>!this.disposed&&this.client===client&&generation===this.generation&&this.data.snapshot?.playersList.some(p=>p.userRid===uid);
+    const valid=()=>!this.disposed&&this.canJoin&&this.client===client&&generation===this.generation&&this.data.snapshot?.playersList.some(p=>p.userRid===uid);
     const task=(async()=>{
       const video=user.videoTrack,audio=user.audioTrack;
       if(user.hasVideo&&this.remoteCamera&&!this.blockedVideo.has(uid)&&!user.videoTrack)await client.subscribe(user,'video');
@@ -320,7 +328,7 @@ export class TableMedia extends EventSource {
   private async setLocal(camera:boolean,microphone:boolean):Promise<void> {
     const generation=this.generation;
     return this.run(async()=>{
-      if(!this.joined||this.captureLost||generation!==this.generation)return;
+      if(!this.joined||!this.seated||this.captureLost||generation!==this.generation)return;
       await this.video?.setMuted(!camera);await this.setMicrophone(microphone,generation);
       if(this.disposed||generation!==this.generation)return;
       this.camera=camera;this.microphone=microphone;this.changed();

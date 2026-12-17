@@ -17,6 +17,7 @@ export interface TexasChatMessage {
      * 有值则为表情消息（msgType=1），undefined 为文字消息。
      */
     emojiType?: number;
+    emojiPropCode?: string;
 }
 
 export interface TexasDanmuMessage {
@@ -236,7 +237,7 @@ export default class TexasGameRoomDataChat extends EventSource {
             return a.id === b.id;
         }
         if (a.timestamp <= 0 || b.timestamp <= 0 || a.timestamp !== b.timestamp) return false;
-        return a.userID === b.userID && a.content === b.content && a.emojiType === b.emojiType;
+        return a.userID === b.userID && a.content === b.content && a.emojiType === b.emojiType && a.emojiPropCode === b.emojiPropCode;
     }
 
     private static _compareMessage(a: TexasChatMessage, b: TexasChatMessage): number {

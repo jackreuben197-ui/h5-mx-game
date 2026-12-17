@@ -1,5 +1,6 @@
 import { GameplayTableSettingView } from './components/GameplayTableSettingView/GameplayTableSettingView.js';
 import { RecordDialogView } from './components/RecordDialogView/RecordDialogView.js';
+import { TableRecordGestures } from './components/TableRecordGestures/TableRecordGestures.js';
 import desktop from './layouts/desktop.json';
 import {desktopScale} from './layouts/landscape-layout.js';
 import { isIOSStandalone, supportsStageZoom, usesReducedTableRendering } from './layouts/stage-scaling.js';
@@ -117,6 +118,7 @@ export class TableView {
   private mttReport?: MttReportView;
   private report?: ReportView;
   private history?: HistoryView;
+  private recordGestures?: TableRecordGestures;
   private gameRules = new GameRulesView();
   private insuranceRules: InsuranceRulesView;
   private playerInfo: PlayerInfoView;
@@ -255,7 +257,7 @@ export class TableView {
       this.seatEmoji = new SeatEmojiView(options.emojis, new TableEffectAnchors(this.root,id=>options.emojis!.seatForUser(id)).avatar, this.sound);
     }
     const onNavigate = (action: 'report' | 'replay' | 'emoji' | 'effect' | 'voice' | 'camera') => {
-      if(action==='report'&&options.records?.data.mtt){this.mttReport?.open();return;}
+      if(action==='report'&&options.records?.data.mtt){this.emoji?.controller.close();this.history?.controller.close();this.mttReport?.open();return;}
       if (action === 'report' && this.report) { this.emoji?.controller.close(); this.history?.controller.close(); this.report.open(); }
       else if (action === 'replay' && this.history) { this.emoji?.controller.close(); this.report?.controller.close(); this.history.open(); }
       else if (action === 'emoji' && this.emoji) {
@@ -273,6 +275,7 @@ export class TableView {
       if(r?.calltime===1&&d?.callTime.state.stay)this.confirmDialog.open({owner:'calltime-leave',message:()=>StringHelper.Format(i18nMgr.Get('UICallTimeQuitRoom'),[r.calltimeWinLine,r.calltimeLimit,r.calltimeWinLine]),cancel:()=>CPErrorCode.LanguageDescription(10013),commit:()=>i18nMgr.Get('UITexas_LeaveTheTable'),onCancel:()=>{},onCommit:exit});
       else exit();
     };
+    let disbanding=false;
     this.menu = new TableMenuView(requestLeave, () => {
         this.settings.setShowBBToStorage(!this.settings.showBB);
         this.showBB = this.settings.showBB;
@@ -295,6 +298,16 @@ export class TableView {
         bringIn:()=>this.buyIn.open(0),
         bringOut:()=>{const state=this.data.info.snapshot;if(state)this.bringOut.open(state);},
         keepSeat:async keep=>{if(options.records?.data.mtt){await options.records.mttAutoOp?.(true);return;}if(!options.seating?.keepSeat)throw new Error('当前入口不支持留座');await options.seating.keepSeat(keep);},
+        disbandRoom:options.records?.disbandRoom?()=>this.confirmDialog.open({
+          owner:'admin-disband',message:()=>i18nMgr.Get('UITexasRoomManagerOpTips2'),
+          cancel:()=>CPErrorCode.LanguageDescription(10013),commit:()=>i18nMgr.Get('UI_Recharge_confirm'),onCancel:()=>{},
+          onCommit:()=>{
+            if(disbanding)return;disbanding=true;
+            void options.records!.disbandRoom!().then(()=>{
+              if(this.root.isConnected)this.toast.show(i18nMgr.Get('UITexasRoomManagerOpTips3'));
+            }).catch(error=>{if(this.root.isConnected)this.toast.show(error);}).finally(()=>{disbanding=false;});
+          },
+        }):undefined,
       }, error=>this.toast.show(error));
     this.settingsOff.push(this.settings.on(Settings.SHOW_BB,()=>{
       this.showBB=this.settings.showBB;const snapshot=this.data.info.snapshot;
@@ -370,6 +383,11 @@ export class TableView {
     if (import.meta.env.DEV && options.testControls && this.effects) {
       this.allInTest = new AllInTestView(this.effects, this.seatViews);
       options.testControls.append(this.allInTest.root);
+    }
+    if (this.history && this.report && this.mttReport) {
+      this.recordGestures = new TableRecordGestures(this.root,
+        { dialog: this.history.dialog, open: () => onNavigate('replay') },
+        () => ({ dialog: options.records?.data.mtt ? this.mttReport!.dialog : this.report!.dialog, open: () => onNavigate('report') }));
     }
     this.bindings.bind({ table: this.data.info });
     this.resize = new ResizeObserver(() => this.relayout());
@@ -603,6 +621,7 @@ export class TableView {
     };
   }
   destroy(): void {
+    this.recordGestures?.destroy();
     this.entryObserver.disconnect();
     cancelAnimationFrame(this.entryFrame);
     this.roomInfo.destroy();

@@ -4,7 +4,6 @@ import { EmojiController } from '../../../../../logic/EmojiController.js';
 import { BindingScope } from '../../../../../binding/BindingScope.js';
 import { bindEvent } from '../../../../../binding/bindEvent.js';
 import { i18nMgr } from '../../../../../i18n/i18nMgr.js';
-import type { EmojiSpineRenderer } from '../../../effects/spine/EmojiSpineRenderer.js';
 import { EmojiItemView } from '../EmojiItemView/EmojiItemView.js';
 import { element } from '../../dom.js';
 export class EmojiView {
@@ -14,11 +13,8 @@ export class EmojiView {
     private categories = element('div', 'mx-emoji-categories');
     private status = element('p', 'mx-emoji-status');
     private retry = element('button', 'mx-emoji-retry');
-    private layer = element('div', 'mx-emoji-preview-layer');
     private bindings = new BindingScope(this);
     private items: EmojiItemView[] = [];
-    private renderer?: EmojiSpineRenderer;
-    private pending?: Promise<EmojiSpineRenderer>;
     private animation?: Animation;
     private rendered = '';
     private dead = false;
@@ -27,7 +23,7 @@ export class EmojiView {
         this.root.hidden = true; this.panel.setAttribute('role', 'dialog'); this.panel.setAttribute('aria-modal', 'true');
         this.status.setAttribute('role', 'status'); this.categories.setAttribute('role', 'tablist');
         this.retry.type = 'button'; this.retry.onclick = () => void controller.refresh();
-        this.panel.append(this.grid, this.categories, this.layer, this.status, this.retry); this.root.append(this.panel);
+        this.panel.append(this.grid, this.categories, this.status, this.retry); this.root.append(this.panel);
         this.root.onclick = event => { if (event.target === this.root) controller.close(); };
         this.root.onkeydown = event => {
             if (event.key === 'Escape') { event.stopPropagation(); controller.close(); }
@@ -39,12 +35,6 @@ export class EmojiView {
         };
         this.bindings.bind({panel: controller}); i18nMgr.register(this);
     }
-    private engine(): Promise<EmojiSpineRenderer> {
-        return this.pending ??= import('../../../effects/spine/EmojiSpineRenderer.js').then(({EmojiSpineRenderer}) => {
-            if (this.dead) throw new DOMException('Disposed', 'AbortError');
-            return this.renderer = new EmojiSpineRenderer(this.layer, () => { this.status.textContent = i18nMgr.Get('MX_EmojiLoadFailed', [], '表情加载失败，请重新打开'); });
-        }).catch(error => { this.pending = undefined; throw error; });
-    }
     refreshLanguage(): void { this.render(); }
     @bindEvent(EmojiController.CHANGE, 'panel')
     private render(): void {
@@ -54,7 +44,7 @@ export class EmojiView {
         this.retry.textContent = i18nMgr.Get('MX_Retry', [], '重试'); this.retry.hidden = !state.error; this.retry.disabled = state.loading;
         if (!state.open) {
             const wasOpen = !this.root.hidden; this.root.hidden = true; this.animation?.cancel();
-            this.items.forEach(item => item.destroy()); this.items = []; this.renderer?.clear(); this.rendered = '';
+            this.items.forEach(item => item.destroy()); this.items = []; this.rendered = '';
             if (wasOpen) this.previousFocus?.focus({preventScroll: true}); return;
         }
         if (this.root.hidden) {
@@ -65,7 +55,7 @@ export class EmojiView {
         const categories = this.controller.categories;
         this.status.textContent = state.error || (state.loading && !categories.length ? i18nMgr.Get('MX_Loading', [], '加载中…') : !categories.length ? i18nMgr.Get('MX_EmojiEmpty', [], '暂无可用表情') : '');
         this.items.forEach(item => item.setBusy(state.sending));
-        const key = JSON.stringify([categories, state.category, service.config.isChannelDiamondFreeMode, i18nMgr.getCurrentLocale()]);
+        const key = JSON.stringify([categories, state.category, service.config.isChannelDiamondFreeMode, i18nMgr.getCurrentLocale(), i18nMgr.getResourceLocale()]);
         if (key === this.rendered) return; this.rendered = key;
         this.categories.replaceChildren(...categories.map((category, index) => {
             const button = element('button', 'mx-emoji-category'); button.type = 'button'; button.setAttribute('role', 'tab'); button.setAttribute('aria-selected', String(category.id === state.category));
@@ -76,8 +66,7 @@ export class EmojiView {
         this.items.forEach(item => item.destroy()); this.items = []; this.grid.replaceChildren(); this.grid.scrollTop = 0;
         const category = categories.find(c => c.id === state.category);
         if (category?.items.length) {
-            const renderer = this.engine();
-            this.items = category.items.map(item => new EmojiItemView(item, service.config.isChannelDiamondFreeMode, renderer, this.grid, () => void this.controller.send(item.data)));
+            this.items = category.items.map(item => new EmojiItemView(item, service.config.isChannelDiamondFreeMode, () => void this.controller.send(item.data)));
             this.items.forEach(item => { this.grid.append(item.root); item.setBusy(state.sending); });
         }
         if (!this.panel.contains(document.activeElement)) this.categories.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus({preventScroll: true});
@@ -88,5 +77,5 @@ export class EmojiView {
         this.root.style.setProperty('--emoji-unit', `${unit}px`);
         this.root.style.setProperty('--emoji-bottom', `${Math.min(height * config.layout.bottomRatio, config.layout.maxBottom * unit)}px`);
     }
-    destroy(): void { this.controller.destroy(); this.dead = true; this.bindings.destroy(); this.items.forEach(item => item.destroy()); this.renderer?.destroy(); this.animation?.cancel(); this.root.remove(); }
+    destroy(): void { this.controller.destroy(); this.dead = true; this.bindings.destroy(); this.items.forEach(item => item.destroy()); this.animation?.cancel(); this.root.remove(); }
 }

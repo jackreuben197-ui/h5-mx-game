@@ -1,7 +1,6 @@
 import { resourceURL } from '../../ResourcePath.js';
 import config from './config.json';
 import { ChatEmojiView } from '../ChatEmojiView/ChatEmojiView.js';
-import MagicEmojiConfig from '../../../../../logic/MagicEmojiConfig.js';
 import type { RoomRecords } from '../../../../../core/RoomRecords.js';
 import Chat, { type TexasChatMessage } from '../../../../../data/TexasGameRoomDataChat.js';
 import { BindingScope } from '../../../../../binding/BindingScope.js';
@@ -25,7 +24,6 @@ export class TableChatView {
   private input=element('input','mx-chat-input');
   private send=element('button','mx-chat-send');
   private quick=element('div','mx-chat-quick');
-  private bullet=element('input','');
   private bindings=new BindingScope(this);
   private rows=new Map<TexasChatMessage,HTMLElement>();
   private dead=false;private quickData:unknown=[];
@@ -37,7 +35,7 @@ export class TableChatView {
     const assets = {send:resourceURL(config.paths.send),quick:resourceURL(config.paths.quick),panel:resourceURL(config.paths.panel)};
     this.dialog=new RecordDialogView(()=>`${data.record?.name??''}\n#${records.target.roomID}`,()=>this.close(),'left',config.layout.dockTop);
     this.dialog.root.classList.add('mx-chat-dialog');
-    this.emoji=new ChatEmojiView(this.dialog.body);this.dialog.panel.append(this.emoji.root);
+    this.emoji=new ChatEmojiView(this.dialog.body, data.emoji);this.dialog.panel.append(this.emoji.root);
     for(const [key,url] of Object.entries(assets))this.dialog.root.style.setProperty(`--chat-${key}`,`url("${url}")`);
     SpriteAtlas.paint(this.button,config.paths.chat);this.button.append(element('span','',()=>i18nMgr.Get('MX_Chat')));
     this.button.hidden=!!data.mtt;this.button.onclick=()=>this.open();
@@ -55,17 +53,14 @@ export class TableChatView {
     this.send.onclick=()=>void this.submit();this.input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();void this.submit();}};
     const quickButton=element('button','mx-chat-quick-button');quickButton.setAttribute('aria-label',i18nMgr.Get('MX_ChatQuick'));
     this.quick.hidden=true;quickButton.onclick=()=>{if(!this.quick.hidden){this.hideQuick();return;}this.renderQuick();this.quick.hidden=false;};
-    const modes=element('div','mx-chat-modes');
-    for(const [value,key] of [[false,'MX_Chat'],[true,'MX_ChatAndDanmu']] as const){const label=element('label',''),radio=element('input','');radio.type='radio';radio.name=`chat-mode-${records.target.roomID}`;radio.checked=!value;radio.onchange=()=>{this.bullet.checked=value;};label.append(radio,element('span','',()=>i18nMgr.Get(key)));modes.append(label);}
     const inputField=element('div','mx-chat-input-field');inputField.append(this.input);
     const composer=element('div','mx-chat-composer');composer.append(inputField,quickButton,this.send);
-    this.dialog.body.append(this.welcome,this.list);this.dialog.footer.append(this.quick,modes,composer);
+    this.dialog.body.append(this.welcome,this.list);this.dialog.footer.append(this.quick,composer);
     this.dialog.body.onscroll=()=>{if(this.dialog.body.scrollTop<20&&data.chat.hasMoreHistory)void records.chatHistory?.(true).catch(error);};
     this.bindings.bind({chat:data.chat});
   }
   open():void{
     if(this.records.data.mtt)return;
-    this.bullet.checked=false;this.dialog.footer.querySelectorAll<HTMLInputElement>('.mx-chat-modes input').forEach((radio,index)=>radio.checked=index===0);
     this.records.data.chat.setChatDialogOpen(true);this.input.value='';this.dialog.show(true);this.fitKeyboard();this.render();
     this.scrollBottom();void this.records.chatHistory?.(false,this.records.data.chat.needsLatestHistorySync).catch(this.error);
     void this.records.chatQuickMessages?.().then(raw=>{if(!this.dead){this.quickData=raw;this.renderQuick();}}).catch(this.error);
@@ -73,7 +68,7 @@ export class TableChatView {
   close():void{this.records.data.chat.setChatDialogOpen(false);this.dialog.show(false);this.hideQuick();this.emoji.clear();}
   private async submit(text=this.input.value,clearInput=true):Promise<void>{
     if(this.dead||this.send.disabled||!text.trim())return;this.send.disabled=true;
-    try{await this.records.sendChat?.(text,this.bullet.checked);if(!this.dead&&clearInput&&this.input.value===text)this.input.value='';}
+    try{await this.records.sendChat?.(text,true);if(!this.dead&&clearInput&&this.input.value===text)this.input.value='';}
     catch(e){this.error(e);}finally{if(!this.dead)this.send.disabled=false;}
   }
   @bindEvent(Chat.NEW_MESSAGE_ALERT_CHANGED,'chat')
@@ -96,7 +91,7 @@ export class TableChatView {
     const row=element('article','mx-chat-message'),avatar=element('img','mx-chat-avatar');avatar.alt='';avatar.src=m.headUrl;avatar.onerror=()=>{avatar.hidden=true;};
     const content=element('div','mx-chat-content'),meta=element('div','mx-chat-meta');meta.append(element('span','',m.name),element('time','',m.time));
     const bubble=element('div','mx-chat-bubble',m.emojiType===undefined?m.content:i18nMgr.Get('UITexas_mainmenu_emoji'));
-    if(m.emojiType!==undefined&&MagicEmojiConfig.getByType(m.emojiType)){bubble.className='mx-chat-emoji-slot';bubble.textContent='';bubble.dataset.chatEmoji=String(m.emojiType);}
+    if(m.emojiType!==undefined){bubble.className='mx-chat-emoji-slot';bubble.textContent='';bubble.dataset.chatEmoji=String(m.emojiType);if(m.emojiPropCode)bubble.dataset.chatEmojiCode=m.emojiPropCode;}
     content.append(meta,bubble);row.append(avatar,content);return row;
   }
   private scrollBottom():void{this.dialog.body.scrollTop=this.dialog.body.scrollHeight;}

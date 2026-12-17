@@ -1,9 +1,9 @@
 import spine from '../../../../effects/spine/vendor/spine38.js';
 import { EmojiSpineAssets, type SpineClipConfig } from './EmojiSpineAssets.js';
-export interface EmojiAnchor { x: number; y: number; scale: number; maxSize?: number; clip?: DOMRectReadOnly; }
+export interface EmojiAnchor { x: number; y: number; scale: number; opacity?: number; maxSize?: number; clip?: DOMRectReadOnly; }
 interface Bounds { x: number; y: number; size: number; }
 interface Playing { skeleton: spine.Skeleton; state: spine.AnimationState; duration: number; elapsed: number; loop: boolean; anchor: () => EmojiAnchor | null; bounds?: Bounds; complete?: (finished: boolean) => void; }
-/** One transparent context for all previews or all seat emojis; no game engine dependencies. */
+/** Shared local Spine context for interactive props and diamond gifts. */
 export class EmojiSpineRenderer {
     private canvas = document.createElement('canvas');
     private context: spine.webgl.ManagedWebGLRenderingContext;
@@ -101,6 +101,7 @@ export class EmojiSpineRenderer {
                 item.elapsed += dt;
                 if (!anchor || (!item.loop && item.elapsed >= item.duration)) { this.stop(key, !!anchor && item.elapsed >= item.duration); continue; }
                 item.state.update(dt); item.state.apply(item.skeleton);
+                item.skeleton.color.a = anchor.opacity ?? 1;
                 const scale = item.bounds ? (anchor.maxSize ?? 130) / item.bounds.size : anchor.scale;
                 item.skeleton.scaleX = item.skeleton.scaleY = scale;
                 item.skeleton.x = anchor.x - rect.left - (item.bounds?.x ?? 0) * scale;

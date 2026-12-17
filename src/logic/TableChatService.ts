@@ -55,7 +55,7 @@ export class TableChatService {
           if(m.is_prologue){if(organization)prologue=m.message||'';continue;}
           const timestamp=Chat.normalizeTimestamp(m.time||row.create_time);
           if(m.msgType!==1&&!m.message)continue;
-          messages.push({id:id>0?id:undefined,userID:Number(m.user_id||row.user_id)||undefined,name:m.name||'',headUrl:m.headUrl||'',sex:m.sex||0,timestamp,time:Chat.formatTimestamp(timestamp),content:m.msgType===1?'':m.message,emojiType:m.msgType===1?m.type:undefined});
+          messages.push({id:id>0?id:undefined,userID:Number(m.user_id||row.user_id)||undefined,name:m.name||'',headUrl:m.headUrl||'',sex:m.sex||0,timestamp,time:Chat.formatTimestamp(timestamp),content:m.msgType===1?'':m.message,emojiType:m.msgType===1?m.type:undefined,emojiPropCode:m.msgType===1?m.propCode:undefined});
         }catch{/* Skip malformed history entries, preserving cursor progress. */}
       }
       chat.mergeHistoryPage(messages,prologue??(organization?result.prologue??null:null),prologue!==null,oldest,result.data.length>=20,!older);

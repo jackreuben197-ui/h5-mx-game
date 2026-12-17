@@ -294,8 +294,8 @@ export class RoomRecordsService implements RoomRecords {
     }
     private requireManager(userRID: number, action?: 'stand' | 'leave'): void {
         this.requireOther(userRID);
-        const admin = this.data.record?.roomAdmin;
-        if (!admin?.isAdmin || (action === 'stand' && admin.userStandUp !== 1) || (action === 'leave' && admin.userLeave !== 1)) throw new Error('没有房主操作权限');
+        const allowed = action ? this.data.canManageRoom(action === 'stand' ? 'userStandUp' : 'userLeave') : !!this.data.record?.roomAdmin?.isAdmin;
+        if (!allowed) throw new Error('没有房主操作权限');
     }
     private requireGift(userRID: number): void {
         this.requireOther(userRID);
@@ -324,6 +324,10 @@ export class RoomRecordsService implements RoomRecords {
     async managePlayer(userRID: number, action: 'stand' | 'leave'): Promise<void> {
         this.requireManager(userRID, action);
         await this.post(action === 'stand' ? '/api/roomcenter/room/user_stand_up' : '/api/roomcenter/room/user_leave', {room_id: this.target.roomID, user_random_id: userRID});
+    }
+    async disbandRoom(): Promise<void> {
+        if (this.target.matchID > 0 || !this.data.canManageRoom('disbandRoom')) throw new Error('没有房主操作权限');
+        await this.post('/api/roomcenter/room/disband', {room_id: this.target.roomID});
     }
     async diamondBalance(): Promise<number> {
         const revision=this.session?.diamondRevision;
