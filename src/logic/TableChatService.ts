@@ -9,12 +9,16 @@ import { CPErrorCode } from '../i18n/CPErrorCode.js';
 /** CC UIChatDlg history and TexasTableEvent.SendChatMessage; no optimistic text echo. */
 export class TableChatService {
   private sending = false;
+  private lastSentAt = 0;
   constructor(private data:ProtocolRoomData,private target:RoomTarget,private session:HostSessionData,
     private client:ProtocolClient,private pb:HoldemRuntime,private http:HttpClient,private signal:AbortSignal) {}
   async send(text:string,danmu:boolean):Promise<void>{
     const content=text.trim();if(!content||this.sending||this.data.mtt)return;
     this.sending=true;
-    const timestamp=Date.now(),s=this.session;
+    // Receivers deduplicate text by its original timestamp. Different sends
+    // need distinct milliseconds; both broadcasts of one send share the value.
+    const timestamp=Math.max(Date.now(),this.lastSentAt+1),s=this.session;
+    this.lastSentAt=timestamp;
     this.data.chat.setPendingMessage({userID:s.userID,name:s.nickname,content,headUrl:s.avatar,sex:s.sex,timestamp,time:Chat.formatTimestamp(timestamp)});
     try{
       for(const bullet of danmu?[false,true]:[false]){
