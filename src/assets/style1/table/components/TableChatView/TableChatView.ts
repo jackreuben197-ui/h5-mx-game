@@ -1,3 +1,4 @@
+import { partnerMode } from '../../../../../host/PartnerMode.js';
 import { resourceURL } from '../../ResourcePath.js';
 import config from './config.json';
 import { ChatEmojiView } from '../ChatEmojiView/ChatEmojiView.js';
@@ -28,8 +29,11 @@ export class TableChatView {
   private bullet=element('input','');
   private bindings=new BindingScope(this);
   private rows=new Map<TexasChatMessage,HTMLElement>();
+  private offPartner: () => void;
   private dead=false;private quickData:unknown=[];
   constructor(private records:RoomRecords,private error:(e:unknown)=>void){
+    this.offPartner=partnerMode.subscribe(()=>{this.support.hidden=partnerMode.isHidden('customer_service');});
+    this.support.hidden=partnerMode.isHidden('customer_service');
     const data=records.data;
     window.visualViewport?.addEventListener('resize',this.fitKeyboard);
     window.visualViewport?.addEventListener('scroll',this.fitKeyboard);
@@ -129,5 +133,5 @@ export class TableChatView {
     this.dialog.panel.style.maxHeight=`${Math.max(0,viewport.offsetTop+viewport.height-top)}px`;
   };
   resize(width:number,height:number):void{this.dialog.onFrameResize(width,height);const unit=Math.min(width/config.layout.screenWidth,width>height?config.layout.desktopWidth/config.layout.panelWidth:Infinity);this.dialog.root.style.setProperty('--record-unit',`${unit}px`);this.dialog.root.style.setProperty('--chat-width',`${config.layout.panelWidth*unit}px`);this.fitKeyboard();}
-  destroy():void{window.visualViewport?.removeEventListener('resize',this.fitKeyboard);window.visualViewport?.removeEventListener('scroll',this.fitKeyboard);window.removeEventListener('h5:viewport-stable',this.fitKeyboard);this.dead=true;this.close();this.bindings.destroy();this.dialog.destroy();this.danmu.destroy();this.emoji.destroy();this.button.remove();this.support.remove();}
+  destroy():void{this.offPartner();window.visualViewport?.removeEventListener('resize',this.fitKeyboard);window.visualViewport?.removeEventListener('scroll',this.fitKeyboard);window.removeEventListener('h5:viewport-stable',this.fitKeyboard);this.dead=true;this.close();this.bindings.destroy();this.dialog.destroy();this.danmu.destroy();this.emoji.destroy();this.button.remove();this.support.remove();}
 }

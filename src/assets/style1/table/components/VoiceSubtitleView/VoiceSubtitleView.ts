@@ -4,6 +4,8 @@ import { TableMedia } from '../../../../../media/TableMedia.js';
 import { shortLangTag, type VoiceSubtitleEntry } from '../../../../../media/VoiceTranslationParser.js';
 import { i18nMgr } from '../../../../../i18n/i18nMgr.js';
 import { element } from '../../dom.js';
+import { componentBox } from '../../ComponentBox.js';
+import config from './config.json';
 
 const SPEAKER_COLORS = ['#00cfa5', '#f5b841', '#60a5fa', '#f472b6', '#a78bfa'];
 const MAX_VISIBLE_SPEAKERS = 2;
@@ -14,7 +16,7 @@ const MAX_VISIBLE_SPEAKERS = 2;
  * and never overlaps seats, community cards, pot, or bottom action controls.
  */
 export class VoiceSubtitleView {
-  readonly root = element('div', 'mx-voice-subtitle-layer');
+  readonly root = componentBox(element('div', 'mx-voice-subtitle-layer'), config);
   private stack = element('div', 'mx-voice-subtitle-stack');
   private controls = element('div', 'mx-voice-subtitle-controls');
   private toggleBtn = element('button', 'mx-voice-cc-toggle');

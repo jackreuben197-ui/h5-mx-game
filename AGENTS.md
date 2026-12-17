@@ -114,6 +114,9 @@
 
 ## 交互与协议关键行为
 
+- 第三方商户状态通过 H5 统一 Bridge 的 `syncPartnerMode` 进入 `PartnerMode`，按 token 隔离；登出、身份切换和销毁清理。功能规则不覆盖服务端授权、渠道钱包归属及 UC 计费。
+- 模式二仅实际离桌 hidden 发 `h5Show` 并携带 `reason=tableHidden` 和房间 / 比赛号；客服等面板显隐不触发钱包同步。配置及外链跳转由 H5 执行，牌桌通过 `partnerFeatureAction` 请求。具体约定见 `docs/entry-flow.md`。
+
 - 四布局横竖屏的顶部只保留菜单按钮，沿用原退出按钮的左侧位置；退出房间通过菜单内的入口操作。
 - H5 全页面（含浏览器、全屏及主屏幕模式）的空白区域禁止长按原生文本菜单。外壳 `src/utils/nativeMenuGuard.ts` 全局捕获 `contextmenu` 与 `selectstart`，不再被开发环境开关关闭；MX 根节点补充禁止选择及 WebKit callout 的样式。输入框、可编辑内容及明确允许原生菜单的分享图片保留编辑/保存能力，不阻止正常触摸滚动和点击。
 - 现金桌战绩每次打开同时刷新 Roomers（1021）和独立 Observers（1023）；观众按 total 分页收齐后整表更新，保留已离桌记录，头像与昵称按 isOnline 置灰。Roomers 内嵌名单不覆盖观众历史，请求失败保留上次完整名单，离房后的回包不更新。
