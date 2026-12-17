@@ -43,7 +43,7 @@ export class HandCardsView {
     const center=face?spread/2:config.layout.backCenter;
     place(slot,this.frame.width/2+(index+.5)*spread/count-center,this.frame.height/2);
   }
-  constructor(private originDelta: (group: HTMLElement) => { x: number; y: number }) {}
+  constructor(private originDelta: (group: HTMLElement) => { x: number; y: number }, private animateDeal = true) {}
   render(state: SeatState, old?: SeatState): void {
     this.motion.cancel();
     this.state=state;
@@ -69,7 +69,7 @@ export class HandCardsView {
       }),
     );
     if (folding) void this.fold();
-    if (old && state.presentation === 'deal' && p && shown.length && state.dealIndex >= 0)
+    if (this.animateDeal && old && state.presentation === 'deal' && p && shown.length && state.dealIndex >= 0)
       void this.deal(shown, state.dealIndex, state.mine&&!this.covered);
     this.selection(state);
   }

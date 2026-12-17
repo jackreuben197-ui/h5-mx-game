@@ -36,6 +36,7 @@
 
 - H5 联调和发布入口共用自适应宿主，高度读取 H5 的 `--app-viewport-height`，与旧版桌面模式采用的 `screen.height` 一致，不用 `100dvh` 覆盖已提供的整屏高度。iOS 主屏幕模式的状态栏可能压缩实际网页窗口，`.mx-table-frame` 按 `innerHeight` 限高，导航与本人区域跟随可见底边，整屏背景和弹窗表面继续沿用宿主高度；键盘打开及关闭动画期间冻结内容限高，收到 `h5:viewport-stable` 后恢复。牌桌按实际内容框宽高切换横竖屏，窗口变化、页面恢复及容器变化时重排并保留当前操作和手牌。导航裁切回归见 `tests/fixtures/verify-fullscreen-navigation.mjs`，折叠屏复测见 `docs/foldable-adaptation.md`。
 - 牌桌设计画布仅在 CSS `zoom` 语法及实际文字缩放探测均通过时用它应用 `layout.unit`；探测常规/粗体文字的实际宽度随缩放比例变化，结果按 document 缓存。不支持或出现旧 iOS WebKit 字体不随 zoom 缩放时回退 `transform: scale()`，牌桌内固定 `text-size-adjust:100%`。正常浏览器继续通过 zoom 避免整屏重叠层按 1440px 设计尺寸分配 backing。组件仍使用原设计坐标，屏幕边界经 `getBoundingClientRect()` 读取；`home-screen-audit.html?scaling=transform` 可冷启动对照，`verify-stage-text-scaling.mjs` 覆盖四布局横竖屏及字体缩放异常回退。倒计时遮罩使用独立小图，角度按配置步数缓存，光点仍逐帧跟随服务端截止时间。
+- iOS 主屏幕全屏或文字缩放探测失败时，牌桌使用静态桌布、赢牌信息卡和全下操作气泡，手牌直接就位，底栏、菜单、底池和公共牌占位保留半透明填色。此模式跳过座位及桌布 Spine 预加载，牌桌几何继续按文字探测选择缩放方式。启用座位 Spine 时，最后一个特效结束、清除或页面隐藏后释放全桌绘制缓冲。九人前注、收池后发牌及重进桌回归见 `tests/fixtures/verify-ios-table-rendering.mjs`。
 - `.mx-table` 是覆盖整屏的弹窗和遮罩表面，`.mx-table-frame` 只为牌桌内容、按钮及输入定位保留安全区。弹窗直接挂载整屏表面，边缘面板按 CC 的 `max(设计顶部距离,安全区顶部)` 定位并延伸到屏幕底边，不再扣除牌桌的安全区。聊天仅在键盘打开时按 visual viewport 限高，键盘恢复后释放该限制。宿主高度差异、遮罩安全区像素、面板边界及键盘恢复见 `tests/fixtures/verify-safe-area-surfaces.mjs`。
 
 - 座位规则按显示槽判断，适用于换座和旁观；底部中央显示槽与本人身份分开处理。本人入座后持续使用头像、手牌、实时牌型和余额布局，不随当前行动者切换为对手布局。
