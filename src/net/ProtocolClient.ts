@@ -32,6 +32,7 @@ export class ProtocolClient {
     private token: () => string,
     private timeoutMs = 10000,
     private decodeError?: (body: Uint8Array) => Error,
+    private timing?: (code: number, queueMs: number) => void,
   ) {
     this.off = transport.subscribe((message) => {
       if (message.action === 'wsReconnected') {
@@ -48,13 +49,18 @@ export class ProtocolClient {
       const p = message.payload as { dataType?: string; data?: unknown } | undefined;
       if (p?.dataType !== 'binary') return;
       const raw = p.data;
+      const receivedAt = this.timing ? performance.now() : 0;
       const epoch = this.epoch;
       const process = async () => {
         const data =
           typeof Blob !== 'undefined' && raw instanceof Blob ? await raw.arrayBuffer() : raw;
         if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data))
           throw new Error('房间二进制消息无效');
-        if (!this.disposed && epoch === this.epoch) this.receive(this.codec.decode(data));
+        if (!this.disposed && epoch === this.epoch) {
+          const packet = this.codec.decode(data);
+          try { this.timing?.(packet.code, performance.now() - receivedAt); } catch { /* Diagnostics cannot interrupt dispatch. */ }
+          this.receive(packet);
+        }
       };
       // Keep Blob conversion and typed-array frames in arrival order.
       this.queue = this.queue.then(process).catch(() => {

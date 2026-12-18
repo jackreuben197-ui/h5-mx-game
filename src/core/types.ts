@@ -105,6 +105,7 @@ export type TableUpdate =
       >;
     };
 export interface RoomHost {
+  getDiagnostics?(): import('../logic/TableDiagnostics.js').TableDiagnostics | undefined;
   getSpecialOperations?(): import('./RoomRecords.js').SpecialOperations;
   getEmojis?(): RoomEmojis | undefined;
   getRecords?(): RoomRecords | undefined;
