@@ -304,14 +304,20 @@ export class TableMedia extends EventSource {
       if(!valid()){user.videoTrack?.stop();return;}
       if(user.hasAudio&&!user.audioTrack)await client.subscribe(user,'audio');
       if(!valid()){user.audioTrack?.stop();return;}
-      if(user.audioTrack){
-        const volume=this.remoteMicrophone&&!this.blockedAudio.has(uid)?100:0;
-        if(this.playbackVolumes.get(user.audioTrack)!==volume){user.audioTrack.setVolume(volume);this.playbackVolumes.set(user.audioTrack,volume);}
-        if(volume&&!user.audioTrack.isPlaying)user.audioTrack.play();
-      }
+      this.applyRemoteAudio(user);
       if(video!==user.videoTrack||audio!==user.audioTrack)this.changed();
     })().finally(()=>this.subscribing.delete(key));
     this.subscribing.set(key,task);return task;
+  }
+  /** Apply listening choices immediately, even while a subscription or local capture is pending. */
+  private applyRemoteAudio(user:IAgoraRTCRemoteUser):void {
+    const track=user.audioTrack;
+    if(!track)return;
+    const allowed=this.remoteMicrophone&&!this.blockedAudio.has(Number(user.uid));
+    const volume=allowed?100:0;
+    if(this.playbackVolumes.get(track)!==volume){track.setVolume(volume);this.playbackVolumes.set(track,volume);}
+    if(!allowed){if(track.isPlaying)track.stop();this.speaking.delete(Number(user.uid));}
+    else if(!track.isPlaying)track.play();
   }
   videoTrack(uid:number):VideoTrack|undefined {
     if(!this.joined||!this.data.snapshot?.playersList.some(p=>p.userRid===uid))return;
@@ -361,6 +367,10 @@ export class TableMedia extends EventSource {
     if(!this.joined)return;
     if(uid){const set=kind==='video'?this.blockedVideo:this.blockedAudio;if(set.has(uid))set.delete(uid);else set.add(uid);}
     else if(kind==='video')this.remoteCamera=!this.remoteCamera;else this.remoteMicrophone=!this.remoteMicrophone;
+    // Do not wait for the shared async queue or an in-flight subscribe to silence playback.
+    if(kind==='audio')for(const user of this.client?.remoteUsers??[]){
+      if(!uid||Number(user.uid)===uid)this.applyRemoteAudio(user);
+    }
     this.changed();
     const client=this.client,generation=this.generation;
     await this.run(async()=>{

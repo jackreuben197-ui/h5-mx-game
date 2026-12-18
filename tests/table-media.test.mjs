@@ -400,3 +400,45 @@ for(const exit of ['revoke','abort','seat'])test(`late observer join after ${exi
  assert.equal(f.media.joined,exit==='seat');assert.equal(f.captures,exit==='seat'?1:0);
  assert.deepEqual(f.errors,[]);
 });
+
+test('avatar audio block silences an already playing track before the shared queue completes',async(t)=>{
+ const f=mediaFixture(t);await f.join();
+ const user={uid:9,hasAudio:true};f.clients[0].remoteUsers.push(user);await f.media.subscribe(user);
+ let release;f.media.run(()=>new Promise(resolve=>{release=resolve;}));await Promise.resolve();
+ const pending=f.media.toggleRemote('audio',9);
+ try{
+  assert.equal(f.media.remoteState('audio',9).blocked,true);
+  assert.equal(user.audioTrack.isPlaying,false);
+  assert.deepEqual(user.audioTrack.volumes,[100,0]);
+  assert.equal(f.media.audioEnabled(9),false);
+ }finally{release();await pending;}
+ await f.media.toggleRemote('audio',9);
+ assert.equal(user.audioTrack.isPlaying,true);assert.deepEqual(user.audioTrack.volumes,[100,0,100]);
+});
+
+test('avatar block applies immediately during an in-flight subscription and survives its late result',async(t)=>{
+ const f=mediaFixture(t);await f.join();
+ const client=f.clients[0],user={uid:9,hasAudio:true};client.remoteUsers.push(user);await f.media.subscribe(user);
+ user.hasVideo=true;f.media.remoteCamera=true;let release;client.subscribe=()=>new Promise(resolve=>{release=resolve;});
+ const subscribing=f.media.subscribe(user);
+ const pending=f.media.toggleRemote('audio',9);
+ try{assert.equal(user.audioTrack.isPlaying,false);assert.deepEqual(user.audioTrack.volumes,[100,0]);}
+ finally{release();await subscribing;await pending;}
+ f.media.resumeAudio();assert.equal(user.audioTrack.isPlaying,false);
+ user.audioTrack=undefined;user.hasVideo=false;
+ // A republished audio track must inherit the player's block before it can play.
+ client.subscribe=async(user)=>{user.audioTrack={isPlaying:false,volumes:[],setVolume(v){this.volumes.push(v);},stop(){this.isPlaying=false;},play(){this.isPlaying=true;}};};
+ await f.media.subscribe(user);
+ assert.deepEqual(user.audioTrack.volumes,[0]);assert.equal(user.audioTrack.isPlaying,false);
+});
+
+test('global listening toggle respects independently blocked players',async(t)=>{
+ const f=mediaFixture(t);await f.join();
+ const client=f.clients[0],users=[{uid:9,hasAudio:true},{uid:10,hasAudio:true}];
+ f.data.snapshot.playersList.push({seatId:3,userRid:10});client.remoteUsers.push(...users);
+ for(const user of users)await f.media.subscribe(user);
+ await f.media.toggleRemote('audio',9);
+ await f.media.toggleRemote('audio');assert.ok(users.every(user=>!user.audioTrack.isPlaying));
+ await f.media.toggleRemote('audio');
+ assert.equal(users[0].audioTrack.isPlaying,false);assert.equal(users[1].audioTrack.isPlaying,true);
+});
