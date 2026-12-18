@@ -402,14 +402,15 @@ export class TableView {
   }
   render(state: TableSnapshot): void {
     if (this.data.info.snapshot === state) return;
-    this.resizeTable();
     this.presenter.present({ ...state, players: state.players.map(player => player.userRid && this.remarkNames.has(player.userRid) && player.seat !== state.mySeat ? {...player, name: this.remarkNames.get(player.userRid)!} : player), showBB: this.showBB });
   }
   @bindEvent(TableInfoData.CHANGE, 'table')
   private onTable(state: TableSnapshot | null): void {
     if (!state) return;
     if (this.playerInfo.currentSeat && !state.players.some(player => player.seat === this.playerInfo.currentSeat && player.userRid === this.playerInfo.currentUserRID)) this.playerInfo.close();
-    if (!!state.secondCommunity?.length !== !!this.previousTable?.secondCommunity?.length) this.resizeTable();
+    // Host geometry has its own ResizeObserver/viewport/settings listeners.
+    // Betting packets do not resize every dialog and remeasure the whole table.
+    if (!this.previousTable || !!state.secondCommunity?.length !== !!this.previousTable.secondCommunity?.length) this.resizeTable();
     const positionMode = SeatPositionMotion.mode(this.previousTable, state);
     this.previousTable = state;
     for (const [id, view] of this.seatViews)

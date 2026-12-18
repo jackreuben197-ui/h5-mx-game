@@ -14,6 +14,7 @@ import { HandCardsView } from '../HandCardsView/HandCardsView.js';
 import type { SeatPlacement } from '../../../../../ui/TableLayout.js';
 export type { SeatPlacement } from '../../../../../ui/TableLayout.js';
 import type { SeatComponent } from '../../../../../ui/Components.js';
+import { sameSeatPlacement, sameSeatRenderState } from '../../SeatRenderState.js';
 export type { SeatComponent } from '../../../../../ui/Components.js';
 export class SeatView implements SeatComponent {
   readonly root = element('article', 'mx-seat');
@@ -30,6 +31,7 @@ export class SeatView implements SeatComponent {
   private dealer = element('span', 'mx-dealer');
   private bindings = new BindingScope(this);
   private previous?: SeatState;
+  private placement?: SeatPlacement;
   private handCovered=false;
   private effects: SeatEffectView;
   constructor(data: SeatData, originDelta: (group: HTMLElement) => { x: number; y: number }, effects?: SeatEffects, animateDeal = true) {
@@ -48,6 +50,7 @@ export class SeatView implements SeatComponent {
   @bindEvent(SeatData.CHANGE, 'seat')
   private onSeat(state: SeatState): void {
     const old = this.previous;
+    if (sameSeatRenderState(old, state)) { this.previous = state; return; }
     this.root.classList.toggle('mx-seat-mine', state.mine);
     this.root.classList.toggle('mx-seat-hand-covered',state.mine&&this.handCovered);
     this.root.classList.toggle('mx-seat-acting', !!state.acting);
@@ -77,6 +80,8 @@ export class SeatView implements SeatComponent {
     this.previous = state;
   }
   place(p: SeatPlacement, mode: SeatPositionMode = 'static'): void {
+    if (mode === 'update' && sameSeatPlacement(this.placement, p)) return;
+    this.placement = { ...p };
     this.position.place(p, mode);
     if(this.betRoot.parentElement)this.betPosition.place(p,mode);
     if(this.actionUnit)this.actionPosition.place({
@@ -117,6 +122,7 @@ export class SeatView implements SeatComponent {
       this.dealer.getBoundingClientRect()].filter(rect=>rect.width>0&&rect.height>0);
   }
   setActionLayer(layer:HTMLElement|null,unit:number):void {
+    if (this.actionUnit !== (layer ? unit : 0) || (layer && this.actionRoot.parentElement !== layer)) this.placement = undefined;
     this.actionUnit=layer?unit:0;
     this.identity.setActionLayer(layer?this.actionRoot:null);
     if(layer){
@@ -128,9 +134,11 @@ export class SeatView implements SeatComponent {
   }
   setBetLayer(layer:HTMLElement|null):void {
     if(layer){
+      if(this.betRoot.parentElement!==layer)this.placement=undefined;
       if(this.betRoot.parentElement!==layer)layer.append(this.betRoot);
       if(this.bet.root.parentElement!==this.betRoot)this.betRoot.append(this.bet.root);
     }else{
+      if(this.bet.root.parentElement!==this.root)this.placement=undefined;
       if(this.bet.root.parentElement!==this.root)this.root.append(this.bet.root);
       this.betPosition.cancel();
       this.betRoot.remove();
