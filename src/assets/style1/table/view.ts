@@ -434,6 +434,7 @@ export class TableView {
     this.settlementWatch.render(state);
     this.coverHand(this.handVisibility.render(state));
     this.menu.render(state);
+    this.chat?.syncPermissions();
     this.tableTools?.render(state);
     this.allInTest?.update(state);
     this.queueEntryButtons();

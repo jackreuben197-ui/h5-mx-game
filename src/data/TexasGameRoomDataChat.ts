@@ -60,6 +60,15 @@ export default class TexasGameRoomDataChat extends EventSource {
         this.roomData = roomData;
     }
 
+    /** RoomRecord chatType: 0 closed, 1 seated players (and room admins), 2 everyone. */
+    public get sendBlockedKey(): string | null {
+        const { record, snapshot, mtt } = this.roomData;
+        if (mtt || !record || !snapshot || ![1, 2].includes(record.chatType)) return 'UICommon_HasBeenMute';
+        if (record.chatType === 1 && !record.roomAdmin?.isAdmin && !((snapshot.myInfo?.seatId ?? 0) > 0))
+            return 'UITexasUnSendChat';
+        return null;
+    }
+
     /** 当前时间的 HH:mm 展示串 */
     public static formatNowTime(): string {
         return TexasGameRoomDataChat.formatTimestamp(Date.now());

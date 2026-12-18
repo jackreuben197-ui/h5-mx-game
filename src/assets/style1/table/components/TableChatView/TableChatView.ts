@@ -25,6 +25,8 @@ export class TableChatView {
   private input=element('input','mx-chat-input');
   private send=element('button','mx-chat-send');
   private quick=element('div','mx-chat-quick');
+  private quickButton=element('button','mx-chat-quick-button');
+  private sending=false;
   private bindings=new BindingScope(this);
   private rows=new Map<TexasChatMessage,HTMLElement>();
   private offPartner: () => void;
@@ -51,29 +53,38 @@ export class TableChatView {
     this.support.append(supportBackground,element('span','mx-support-label',()=>i18nMgr.Get('MX_Support')),supportIcon);
     this.support.onclick=()=>void records.supportChat?.().catch(error);
     this.input.maxLength=80;
-    i18nLabel.bind(this.input,()=>i18nMgr.Get('UIWallet_Text10'),'placeholder');
+    i18nLabel.bind(this.input,()=>i18nMgr.Get(data.chat.sendBlockedKey??'UIWallet_Text10'),'placeholder');
     i18nLabel.bind(this.input,()=>i18nMgr.Get('MX_Chat'),'aria-label');
     this.send.setAttribute('aria-label',i18nMgr.Get('MX_ChatSend'));
     this.send.onclick=()=>void this.submit();this.input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();void this.submit();}};
-    const quickButton=element('button','mx-chat-quick-button');quickButton.setAttribute('aria-label',i18nMgr.Get('MX_ChatQuick'));
-    this.quick.hidden=true;quickButton.onclick=()=>{if(!this.quick.hidden){this.hideQuick();return;}this.renderQuick();this.quick.hidden=false;};
+    const quickButton=this.quickButton;quickButton.setAttribute('aria-label',i18nMgr.Get('MX_ChatQuick'));
+    this.quick.hidden=true;quickButton.onclick=()=>{this.syncPermissions();if(quickButton.disabled)return;if(!this.quick.hidden){this.hideQuick();return;}this.renderQuick();this.quick.hidden=false;};
     const inputField=element('div','mx-chat-input-field');inputField.append(this.input);
     const composer=element('div','mx-chat-composer');composer.append(inputField,quickButton,this.send);
     this.dialog.body.append(this.welcome,this.list);this.dialog.footer.append(this.quick,composer);
     this.dialog.body.onscroll=()=>{if(this.dialog.body.scrollTop<20&&data.chat.hasMoreHistory)void records.chatHistory?.(true).catch(error);};
     this.bindings.bind({chat:data.chat});
+    this.syncPermissions();
   }
   open():void{
     if(this.records.data.mtt)return;
-    this.records.data.chat.setChatDialogOpen(true);this.input.value='';this.dialog.show(true);this.fitKeyboard();this.render();
+    this.syncPermissions();this.records.data.chat.setChatDialogOpen(true);this.input.value='';this.dialog.show(true);this.fitKeyboard();this.render();
     this.scrollBottom();void this.records.chatHistory?.(false,this.records.data.chat.needsLatestHistorySync).catch(this.error);
     void this.records.chatQuickMessages?.().then(raw=>{if(!this.dead){this.quickData=raw;this.renderQuick();}}).catch(this.error);
   }
   close():void{this.records.data.chat.setChatDialogOpen(false);this.dialog.show(false);this.hideQuick();this.emoji.clear();}
   private async submit(text=this.input.value,clearInput=true):Promise<void>{
-    if(this.dead||this.send.disabled||!text.trim())return;this.send.disabled=true;
+    this.syncPermissions();
+    if(this.dead||this.send.disabled||!text.trim())return;this.sending=true;this.syncPermissions();
     try{await this.records.sendChat?.(text,true);if(!this.dead&&clearInput&&this.input.value===text)this.input.value='';}
-    catch(e){this.error(e);}finally{if(!this.dead)this.send.disabled=false;}
+    catch(e){this.error(e);}finally{this.sending=false;if(!this.dead)this.syncPermissions();}
+  }
+  syncPermissions():void{
+    const key=this.records.data.chat.sendBlockedKey,blocked=key!==null;
+    if(blocked&&!this.input.disabled)this.input.blur();
+    this.input.disabled=blocked;this.send.disabled=blocked||this.sending;this.quickButton.disabled=blocked||this.sending;
+    this.input.placeholder=i18nMgr.Get(key??'UIWallet_Text10');
+    if(blocked)this.hideQuick();
   }
   @bindEvent(Chat.NEW_MESSAGE_ALERT_CHANGED,'chat')
   private alert():void{this.button.classList.toggle('mx-chat-unread',this.records.data.chat.hasNewMessageAlert);}

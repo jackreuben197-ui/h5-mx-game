@@ -6,6 +6,7 @@ import type { ProtocolClient } from '../net/ProtocolClient.js';
 import type { HoldemRuntime } from '../net/ProtocolRuntime.js';
 import type { HttpClient } from '../net/http/HttpClient.js';
 import { CPErrorCode } from '../i18n/CPErrorCode.js';
+import { i18nMgr } from '../i18n/i18nMgr.js';
 /** CC UIChatDlg history and TexasTableEvent.SendChatMessage; no optimistic text echo. */
 export class TableChatService {
   private sending = false;
@@ -14,6 +15,7 @@ export class TableChatService {
     private client:ProtocolClient,private pb:HoldemRuntime,private http:HttpClient,private signal:AbortSignal) {}
   async send(text:string,danmu:boolean):Promise<void>{
     const content=text.trim();if(!content||this.sending||this.data.mtt)return;
+    this.checkPermission();
     this.sending=true;
     // Receivers deduplicate text by its original timestamp. Different sends
     // need distinct milliseconds; both broadcasts of one send share the value.
@@ -22,6 +24,7 @@ export class TableChatService {
     this.data.chat.setPendingMessage({userID:s.userID,name:s.nickname,content,headUrl:s.avatar,sex:s.sex,timestamp,time:Chat.formatTimestamp(timestamp)});
     try{
       for(const bullet of danmu?[false,true]:[false]){
+        this.checkPermission();
         const room=new this.pb.Room();room.setRoomId(this.target.roomID);room.setMatchId(this.target.matchID);
         const body=new this.pb.ClientMessageBroadcastMsg();body.setRoom(room);body.setConsume(this.pb.Def.ConsumeType.CT_NONE);
         body.setMsgType(bullet?this.pb.Def.BroadcastMsgType.BC_MSG_BULLET:this.pb.Def.BroadcastMsgType.BC_MSG_AVATAR);body.setMessage(content);
@@ -32,6 +35,10 @@ export class TableChatService {
       }
       await this.history(false,true).catch(() => { /* Sending succeeded; leave history dirty for the next open. */ });
     }finally{this.sending=false;}
+  }
+  private checkPermission():void{
+    const key=this.data.chat.sendBlockedKey;
+    if(key)throw new Error(i18nMgr.Get(key));
   }
   async history(older=false,force=false):Promise<void>{
     const chat=this.data.chat;
