@@ -34,6 +34,8 @@
 - 实时通话使用 `speech_standard` 编码配置。媒体订阅状态不变时不重复设置远端音量或按远端人数逐次通知 UI；说话状态刷新复用控件与多语言绑定，只修改变化的图标/属性。`tests/fixtures/verify-voice-load.mjs` 使用真实媒体视图和模拟 RTC 边界检查更新负载，不能替代 iPhone 温度、功耗或通话听感验收。
 - H5 在独立仓库维护；开发和发布通过 `scripts/h5-workspace.mjs` 统一默认读取同级 `../h5-game`，支持 `MX_H5_ROOT` 指定其他工作区，缺少依赖时直接报错。旧的 `deps/h5-game` 已从 MX Git 索引移除并加入忽略规则，本地文件可保留；不再向副本复制 H5 改动，也不将其作为默认构建回退。H5 改动只在 H5 仓库提交。发布来源通过 `releaseSource` 记录实际 H5 仓库自身提交号。
 
+- 朋友桌（`originType=FRIEND`）四布局在 Jackpot 原位置显示权威 `RoomRecord.invitationCode` 的七位数字与复制图标，整个框均可点击；复制保留前导零，成功提示复用 `adaptation10106`，剪贴板不可用时回退原生复制。朋友桌禁止开启 Jackpot，普通桌沿用原奖池逻辑。邀请码尺寸归 `JackpotView/config.json`，复用布局槽和横屏避让；离线场景为 `friend-invite`。
+
 ## 布局坐标与本人区域
 
 - H5 联调和发布入口共用自适应宿主，高度读取 H5 的 `--app-viewport-height`，与旧版桌面模式采用的 `screen.height` 一致，不用 `100dvh` 覆盖已提供的整屏高度。iOS 主屏幕模式的状态栏可能压缩实际网页窗口，`.mx-table-frame` 按 `innerHeight` 限高，导航与本人区域跟随可见底边，整屏背景和弹窗表面继续沿用宿主高度；键盘打开及关闭动画期间冻结内容限高，收到 `h5:viewport-stable` 后恢复。牌桌按实际内容框宽高切换横竖屏，窗口变化、页面恢复及容器变化时重排并保留当前操作和手牌。导航裁切回归见 `tests/fixtures/verify-fullscreen-navigation.mjs`，折叠屏复测见 `docs/foldable-adaptation.md`。

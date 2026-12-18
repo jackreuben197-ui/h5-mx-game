@@ -370,7 +370,7 @@ export class TableView {
       this.insurance = new InsuranceView(specialOperations, options.seating, error => this.toast.show(error));
       this.squid=new SquidView(specialOperations,options.seating,this.confirmDialog,error=>this.toast.show(error),()=>this.queueEntryButtons());
       this.stage.append(this.squid.root);
-      this.jackpot=new JackpotView(specialOperations.data,()=>options.records?.openJackpot?.(),()=>queueMicrotask(()=>{if(this.root.isConnected)this.resizeTable();}));
+      this.jackpot=new JackpotView(specialOperations.data,()=>options.records?.openJackpot?.(),()=>queueMicrotask(()=>{if(this.root.isConnected)this.resizeTable();}),message=>this.toast.show(message));
       this.stage.append(this.jackpot.root);
       if(options.records){this.chat=new TableChatView(options.records,e=>this.toast.show(e));this.frame.append(this.chat.button,this.chat.support,this.chat.danmu.root);this.root.append(this.chat.dialog.root);}
       if(options.records?.data.mtt){this.mtt=new MttTableStateView(options.records,e=>this.toast.show(e),()=>this.refreshRoomInfo());this.stage.append(this.mtt.root);}
