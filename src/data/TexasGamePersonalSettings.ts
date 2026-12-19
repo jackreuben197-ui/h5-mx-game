@@ -7,6 +7,8 @@ const StorageKey = {
     TEXAS_DESKTYPE:'TEXAS_DESKTYPE',
     TEXAS_POKERCARDTYPE:'TEXAS_POKERCARDTYPE',
     SOUND_IS_OPEN:'SOUND_IS_OPEN',
+    ONE_KEY_MUTE:'ONE_KEY_MUTE',
+    ONE_KEY_POWER_SAVING:'ONE_KEY_POWER_SAVING',
     TEXAS_SHORTCUTS_3:'TEXAS_SHORTCUTS_3',
     TEXAS_SHORTCUTS_5:'TEXAS_SHORTCUTS_5',
     TEXAS_SHORTCUTS_MODE:'TEXAS_SHORTCUTS_MODE',
@@ -19,7 +21,9 @@ type PokerCardType = 1 | 2;
 import { TABLE_SIZE_STEPS, TABLE_FELT_COLORS, TABLE_CARD_BACKS } from '../config/AppearanceConfig.js';
 export { TABLE_SIZE_STEPS, TABLE_FELT_COLORS, TABLE_CARD_BACKS } from '../config/AppearanceConfig.js';
 export type TableLayoutId = 'original' | 'classic' | 'balanced' | 'oval';
+export type BettingLayoutId = 'original' | 'round' | 'mixed';
 export interface TableAppearance {
+    bettingLayout: BettingLayoutId;
     layout: TableLayoutId;
     style: 'legacy' | 'solid';
     feltColor: string;
@@ -28,7 +32,7 @@ export interface TableAppearance {
     tableTextSize: number;
     betButtonSize: number;
 }
-const defaultAppearance = (): TableAppearance => ({layout:'balanced',style:'solid',feltColor:TABLE_FELT_COLORS[0],cardBack:'red',publicCardSize:100,tableTextSize:100,betButtonSize:100});
+const defaultAppearance = (): TableAppearance => ({layout:'balanced',bettingLayout:'mixed',style:'solid',feltColor:TABLE_FELT_COLORS[0],cardBack:'red',publicCardSize:100,tableTextSize:100,betButtonSize:100});
 export interface ShortCut {
     name: string;
     percent: number;
@@ -137,7 +141,7 @@ export class TexasGamePersonalSettings extends EventSource {
         const layout=this.availableLayouts.includes(p.layout as TableLayoutId)?p.layout!:(this.availableLayouts.includes('balanced')?'balanced':this.availableLayouts[0]??'original');
         const size=(v:unknown)=>TABLE_SIZE_STEPS.includes(v as 100)?v as number:100;
         if(p.feltColor==='#8b72b5')p={...p,feltColor:'#57427f'};
-        return {layout,style:p.style==='solid'?'solid':'legacy',feltColor:TABLE_FELT_COLORS.includes(p.feltColor as typeof TABLE_FELT_COLORS[number])?p.feltColor!:this.defaultFelt,cardBack:TABLE_CARD_BACKS.includes(p.cardBack as 'red')?p.cardBack!:'red',publicCardSize:size(p.publicCardSize),tableTextSize:size(p.tableTextSize),betButtonSize:size(p.betButtonSize)};
+        return {layout,bettingLayout:p.bettingLayout==='original'||p.bettingLayout==='round'?p.bettingLayout:'mixed',style:p.style==='solid'?'solid':'legacy',feltColor:TABLE_FELT_COLORS.includes(p.feltColor as typeof TABLE_FELT_COLORS[number])?p.feltColor!:this.defaultFelt,cardBack:TABLE_CARD_BACKS.includes(p.cardBack as 'red')?p.cardBack!:'red',publicCardSize:size(p.publicCardSize),tableTextSize:size(p.tableTextSize),betButtonSize:size(p.betButtonSize)};
     }
     public static readonly SLIDER_SUBMIT_CHANGE = 'SLIDER_SUBMIT_CHANGE';
     @observable(TexasGamePersonalSettings.SLIDER_SUBMIT_CHANGE)
@@ -151,6 +155,7 @@ export class TexasGamePersonalSettings extends EventSource {
         this.customRatios = {};
         this.write(StorageKey.TEXAS_CUSTOM_POT_RATIOS, this.customRatios);
         this.setSliderSubmit('confirm');
+        this.updateAppearance({bettingLayout:'mixed'});
         this.shortCut3ActionsIndex = [...defaultShortcuts3];
         this.shortCut5ActionsIndex = [2, 3, 4, 6, 7];
         this.shortCutMode = shortCutMode.Button3;
@@ -159,6 +164,8 @@ export class TexasGamePersonalSettings extends EventSource {
     public static readonly DESK_TYPE_CHANGE = 'DESK_TYPE_CHANGE';
     public static readonly POKER_CARD_TYPE_CHANGE = 'POKER_CARD_TYPE_CHANGE';
     public static readonly SOUND_ON_CHANGE = 'SOUND_ON_CHANGE';
+    public static readonly ONE_KEY_MUTE_CHANGE = 'ONE_KEY_MUTE_CHANGE';
+    public static readonly ONE_KEY_POWER_SAVING_CHANGE = 'ONE_KEY_POWER_SAVING_CHANGE';
     public static readonly SHORTCUT_MODE_CHANGE = 'SHORTCUT_MODE_CHANGE';
     public static readonly SHORTCUTS_CHANGGE = 'SHORTCUTS_CHANGGE';
 
@@ -200,6 +207,26 @@ export class TexasGamePersonalSettings extends EventSource {
     public get hasSavedSoundPreference(): boolean {
         return typeof this.read<unknown>(StorageKey.SOUND_IS_OPEN, undefined) === 'boolean';
     }
+
+    public setOneKeyMuteToStorage(b: boolean): void {
+        const next = b === true;
+        if (next === this.oneKeyMute) return;
+        this.write(StorageKey.ONE_KEY_MUTE, next);
+        this.oneKeyMute = next;
+    }
+
+    @observable(TexasGamePersonalSettings.ONE_KEY_MUTE_CHANGE)
+    public oneKeyMute: boolean = false;
+
+    public setOneKeyPowerSavingToStorage(b: boolean): void {
+        const next = b === true;
+        if (next === this.oneKeyPowerSaving) return;
+        this.write(StorageKey.ONE_KEY_POWER_SAVING, next);
+        this.oneKeyPowerSaving = next;
+    }
+
+    @observable(TexasGamePersonalSettings.ONE_KEY_POWER_SAVING_CHANGE)
+    public oneKeyPowerSaving: boolean = false;
     @observable(TexasGamePersonalSettings.SHORTCUTS_CHANGGE)
     public shortCuts: ShortCut[] = [];
     private customRatios: Record<string, (number | null)[]> = {};
@@ -288,6 +315,8 @@ export class TexasGamePersonalSettings extends EventSource {
         this.pokerCardType = this.read<number>(StorageKey.TEXAS_POKERCARDTYPE, 1) === 2 ? 2 : 1;
         //初始化声音
         this.soundOn = this.read<unknown>(StorageKey.SOUND_IS_OPEN, true) !== false;
+        this.oneKeyMute = this.read<unknown>(StorageKey.ONE_KEY_MUTE, false) === true;
+        this.oneKeyPowerSaving = this.read<unknown>(StorageKey.ONE_KEY_POWER_SAVING, false) === true;
     }
 }
 

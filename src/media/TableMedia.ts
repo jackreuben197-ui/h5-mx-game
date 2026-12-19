@@ -17,6 +17,8 @@ export class TableMedia extends EventSource {
   microphone = false;
   remoteCamera = true;
   remoteMicrophone = true;
+  oneKeyMute = false;
+  oneKeyPowerSaving = false;
   joined = false;
   busy = false;
   maskId = 0;
@@ -70,6 +72,7 @@ export class TableMedia extends EventSource {
     this.config = new VideoAntiCheatConfig(r.antiCheatType,r.antiCheatTimelimit,r.antiCheatVideoType,
       r.micSeatSwitch===1,r.micMiddleSwitch===1,r.videoSeatSwitch===1,r.videoMiddleSwitch===1,
       r.powerSaving===1,r.powerSavingSeatSwitch===1,r.powerSavingMiddleSwitch===1,r.antiCheatOrderType,r.videoVerifyType);
+    this.remoteCamera = this.setting.enableCamera;
     if(typeof document!=='undefined'){
       document.addEventListener('pointerdown',this.resumeAudio);
       document.addEventListener('visibilitychange',this.resumeMedia);
@@ -241,7 +244,7 @@ export class TableMedia extends EventSource {
       if(!valid())return;
       AgoraRTC.setLogLevel(3);
       const client=this.client=AgoraRTC.createClient({mode:'rtc',codec:'vp8'});
-      this.remoteCamera=this.setting.enableCamera;this.remoteMicrophone=true;
+      this.remoteCamera=this.setting.enableCamera&&!this.oneKeyPowerSaving;this.remoteMicrophone=!this.oneKeyMute;
       const channel=`rtc_d_1-${this.matchID}-${this.data.record!.rid}`;
       client.on('token-privilege-will-expire',()=>{void this.token(channel).then(token=>{if(valid())return client.renewToken(token);}).catch(error=>this.fail(error));});
       client.on('user-published',user=>{if(valid())void this.subscribe(user).then(()=>{if(valid())this.changed();}).catch(error=>this.fail(error));});
@@ -273,6 +276,8 @@ export class TableMedia extends EventSource {
         if(!valid()){await this.leave();return;}
       }
       this.joined=true;this.camera=this.seated&&setting.openCamera;this.microphone=this.seated&&setting.openMicrophone;
+      this.remoteCamera=setting.enableCamera&&!this.oneKeyPowerSaving;this.remoteMicrophone=!this.oneKeyMute;
+      for(const user of client.remoteUsers)this.applyRemoteAudio(user);
       this.volumeTimer=setInterval(()=>{
         this.inspectMicrophone();if(!valid())return;
         let uid=0,volume=0;
@@ -302,6 +307,10 @@ export class TableMedia extends EventSource {
       const video=user.videoTrack,audio=user.audioTrack;
       if(user.hasVideo&&this.remoteCamera&&!this.blockedVideo.has(uid)&&!user.videoTrack)await client.subscribe(user,'video');
       if(!valid()){user.videoTrack?.stop();return;}
+      if((!this.remoteCamera||this.blockedVideo.has(uid))&&user.videoTrack){
+        user.videoTrack.stop();await client.unsubscribe(user,'video').catch(()=>{});
+        if(!valid())return;
+      }
       if(user.hasAudio&&!user.audioTrack)await client.subscribe(user,'audio');
       if(!valid()){user.audioTrack?.stop();return;}
       this.applyRemoteAudio(user);
@@ -320,7 +329,7 @@ export class TableMedia extends EventSource {
     else if(!track.isPlaying)track.play();
   }
   videoTrack(uid:number):VideoTrack|undefined {
-    if(!this.joined||!this.data.snapshot?.playersList.some(p=>p.userRid===uid))return;
+    if(!this.joined||this.oneKeyPowerSaving||!this.data.snapshot?.playersList.some(p=>p.userRid===uid))return;
     return uid===this.uid?(this.camera?this.video:undefined):(this.remoteCamera&&!this.blockedVideo.has(uid)?this.client?.remoteUsers.find(u=>Number(u.uid)===uid&&u.hasVideo)?.videoTrack:undefined);
   }
   visibleMask(uid:number):number {
@@ -363,20 +372,62 @@ export class TableMedia extends EventSource {
     const user=this.client?.remoteUsers.find(u=>Number(u.uid)===uid);
     return {blocked,available:this.joined&&(blocked||!!(kind==='video'?user?.hasVideo:user?.hasAudio))};
   }
+  async setOneKeyMute(muted:boolean):Promise<void> {
+    const next=muted===true;
+    if(this.oneKeyMute===next&&this.remoteMicrophone===!next)return;
+    this.oneKeyMute=next;
+    this.remoteMicrophone=!next;
+    for(const user of this.client?.remoteUsers??[])this.applyRemoteAudio(user);
+    this.changed();
+    if(!this.client&&!this.joined)return;
+    const client=this.client,generation=this.generation;
+    await this.run(async()=>{
+      if(!client||!this.joined||this.client!==client||generation!==this.generation)return;
+      for(const user of client.remoteUsers){
+        await this.subscribe(user);
+        if(this.client!==client||generation!==this.generation)return;
+      }
+      this.changed();
+    });
+  }
+  async setOneKeyPowerSaving(enabled:boolean):Promise<void> {
+    const next=enabled===true;
+    const nextRemote=this.setting.enableCamera&&!next;
+    if(this.oneKeyPowerSaving===next&&this.remoteCamera===nextRemote)return;
+    this.oneKeyPowerSaving=next;
+    this.remoteCamera=nextRemote;
+    this.changed();
+    if(!this.client&&!this.joined)return;
+    const client=this.client,generation=this.generation;
+    await this.run(async()=>{
+      if(!client||!this.joined||this.client!==client||generation!==this.generation)return;
+      for(const user of client.remoteUsers){
+        if(!this.remoteCamera||this.blockedVideo.has(Number(user.uid))){
+          user.videoTrack?.stop();if(user.videoTrack)await client.unsubscribe(user,'video');
+        } else await this.subscribe(user);
+        if(this.client!==client||generation!==this.generation)return;
+      }
+      this.changed();
+    });
+  }
   async toggleRemote(kind:'video'|'audio',uid?:number):Promise<void> {
     if(!this.joined)return;
-    if(uid){const set=kind==='video'?this.blockedVideo:this.blockedAudio;if(set.has(uid))set.delete(uid);else set.add(uid);}
-    else if(kind==='video')this.remoteCamera=!this.remoteCamera;else this.remoteMicrophone=!this.remoteMicrophone;
+    if(!uid){
+      if(kind==='audio')await this.setOneKeyMute(this.remoteMicrophone);
+      else await this.setOneKeyPowerSaving(this.remoteCamera);
+      return;
+    }
+    const set=kind==='video'?this.blockedVideo:this.blockedAudio;if(set.has(uid))set.delete(uid);else set.add(uid);
     // Do not wait for the shared async queue or an in-flight subscribe to silence playback.
     if(kind==='audio')for(const user of this.client?.remoteUsers??[]){
-      if(!uid||Number(user.uid)===uid)this.applyRemoteAudio(user);
+      if(Number(user.uid)===uid)this.applyRemoteAudio(user);
     }
     this.changed();
     const client=this.client,generation=this.generation;
     await this.run(async()=>{
       if(!client||this.client!==client||generation!==this.generation)return;
       for(const user of client.remoteUsers){
-        if(uid&&Number(user.uid)!==uid)continue;
+        if(Number(user.uid)!==uid)continue;
         if(kind==='video'&&(!this.remoteCamera||this.blockedVideo.has(Number(user.uid)))){
           user.videoTrack?.stop();if(user.videoTrack)await client.unsubscribe(user,'video');
         } else await this.subscribe(user);

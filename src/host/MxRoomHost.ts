@@ -173,10 +173,12 @@ export class MxRoomHost implements RoomHost {
   }
   private records?: RoomRecordsService;
   private emojis?: EmojiService;
+  private preferences?: import('../data/TexasGamePersonalSettings.js').TexasGamePersonalSettings;
   constructor(
     private transport: HostTransport,
-    options: { runtime?: HoldemRuntime; timeoutMs?: number; http?: HttpOptions } = {},
+    options: { runtime?: HoldemRuntime; timeoutMs?: number; http?: HttpOptions; preferences?: import('../data/TexasGamePersonalSettings.js').TexasGamePersonalSettings } = {},
   ) {
+    this.preferences = options.preferences;
     this.guestSitdown=new GuestSitdownFlow(transport,()=>this.session.isGuestAccount||this.session.userID<=0||!this.session.token);
     this.runtime = new ProtocolRuntime(options.runtime);
     void this.runtime.load().catch(() => undefined);
@@ -325,10 +327,15 @@ export class MxRoomHost implements RoomHost {
     this.roomData = data;
     context.diagnostics = TableDiagnostics.forHttp({roomID:target.roomID,matchID:target.matchID,
       roomType:target.roomType,gameType:data.record?.gameType??0}, this.http, signal);
-    if([2,3].includes(data.record?.antiCheatType??0))
+    if([2,3].includes(data.record?.antiCheatType??0)){
       data.media = new TableMedia(data,this.session.userRID,this.http,this.globalConfig,signal,message=>this.transport.send('showToast',{message}),target.matchID,async()=>{
         if(this.current===context&&this.roomData===data&&!signal.aborted)await this.requestStandup(context,signal);
       });
+      if(this.preferences){
+        void data.media.setOneKeyMute(this.preferences.oneKeyMute);
+        void data.media.setOneKeyPowerSaving(this.preferences.oneKeyPowerSaving);
+      }
+    }
     if(data.mtt){
       const active=()=>this.current===context&&!signal.aborted;
       this.mttLifecycle=new MttRoomLifecycle(data,target,this.client,pb,this.transport,signal,active,

@@ -15,11 +15,13 @@ export class SeatBetView {
     this.root.hidden = true; SpriteAtlas.paint(this.root, config.paths.info); SpriteAtlas.paint(this.chipImage, config.paths.chip);
     const crop=config.layout.chipCrop;
     Object.assign(this.chipImage.style,{left:`${-crop.x/crop.width*100}%`,top:`${-crop.y/crop.height*100}%`,width:`${crop.sourceWidth/crop.width*100}%`,height:`${crop.sourceHeight/crop.height*100}%`});
-    this.chip.append(this.chipImage);
+    const bettingChip=element('span','mx-seat-bet-design-chip');SpriteAtlas.paint(bettingChip,config.paths.bettingChip);
+    this.chip.append(this.chipImage,bettingChip);
     this.root.append(this.chip, this.label);
   }
   render(state: SeatState): void {
     const player = state.player;
+    this.root.classList.toggle('mx-seat-bet-mine',state.mine);
     // Set the new amount before revealing a reused bet node.
     chipLabel(this.label,player?.roundBet ? ChipFormatter.tableAmount(player.roundBet, state.smallBlind, state.showBB) : '');
     this.root.hidden = !player?.roundBet || !!player.folded || !!state.handEnded;

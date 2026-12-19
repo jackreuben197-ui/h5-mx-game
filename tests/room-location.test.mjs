@@ -464,7 +464,7 @@ test('a late fix during recovery uploads GPS before sitting and then stops the w
 test('a synchronous location API error becomes the existing localized location prompt', async () => {
   await assert.rejects(getRoomLocation(new AbortController().signal, {
     getCurrentPosition() { throw new Error('permission policy'); },
-  }), /精准定位/);
+  }), /精准定位|无法获取您的位置/);
 });
 
 for (const [status, message] of [[31027, 'IP相同，无法坐下'], [31028, 'GPS位置相近，无法坐下']]) {

@@ -98,3 +98,44 @@ test('choosing a felt color retains a pending card face selection',async()=>{
   assert.equal(settings.pokerCardType,2);assert.equal(settings.tableAppearance.style,'solid');
   view.destroy();
 });
+
+test('system settings expose mute-all and power-saving switches defaulting to off across all four table layouts',t=>{
+  const values=new Map(),original=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)}});
+  t.after(()=>{if(original)Object.defineProperty(globalThis,'localStorage',original);else delete globalThis.localStorage;});
+  const settings=new TexasGamePersonalSettings('settings-system-switches');
+  settings.setAccount(101);
+  const view=new PersonalSettingsView(settings);
+  const system=find(view,'mx-settings-system');
+  assert.equal(system.children.length,3);
+  const bySetting=id=>system.children.find(row=>row.dataset.setting===id)?.querySelector('.mx-settings-switch');
+  const sound=bySetting('sound'),mute=bySetting('oneKeyMute'),powerSaving=bySetting('oneKeyPowerSaving');
+  assert.ok(sound&&mute&&powerSaving);
+  assert.equal(mute.getAttribute('aria-checked'),'false');
+  assert.equal(powerSaving.getAttribute('aria-checked'),'false');
+  for(const layout of ['original','classic','balanced','oval']){
+    settings.updateAppearance({layout});
+    assert.equal(find(view,'mx-settings-tabs').children[2].hidden,false);
+    mute.onclick();
+    assert.equal(settings.oneKeyMute,true);
+    assert.equal(mute.getAttribute('aria-checked'),'true');
+    powerSaving.onclick();
+    assert.equal(settings.oneKeyPowerSaving,true);
+    assert.equal(powerSaving.getAttribute('aria-checked'),'true');
+    mute.onclick();
+    powerSaving.onclick();
+    assert.equal(settings.oneKeyMute,false);
+    assert.equal(settings.oneKeyPowerSaving,false);
+    assert.equal(mute.getAttribute('aria-checked'),'false');
+    assert.equal(powerSaving.getAttribute('aria-checked'),'false');
+  }
+  mute.onclick();
+  powerSaving.onclick();
+  settings.setAccount(102);
+  assert.equal(mute.getAttribute('aria-checked'),'false');
+  assert.equal(powerSaving.getAttribute('aria-checked'),'false');
+  settings.setAccount(101);
+  assert.equal(mute.getAttribute('aria-checked'),'true');
+  assert.equal(powerSaving.getAttribute('aria-checked'),'true');
+  view.destroy();
+});

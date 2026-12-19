@@ -28,6 +28,7 @@ export class PersonalSettingsView {
   private appearanceRefresh: (()=>void)[] = [];
   private submitModes: HTMLButtonElement[] = [];
   private switches: HTMLButtonElement[] = [];
+  private switchGetters: (() => boolean)[] = [];
   private switchStates: HTMLElement[] = [];
   private range = element('div', 'mx-settings-slider');
   private slider = element('input', 'mx-settings-range');
@@ -137,6 +138,13 @@ export class PersonalSettingsView {
       pictures.hidden=false;expand.hidden=true;this.desks.forEach(b=>b.hidden=false);
     });
     const quick=this.pages[1]!;
+    const bettingModes=element('div','mx-settings-modes');
+    for(const [mode,key] of [['original','MX_BettingOriginal'],['round','MX_BettingRound'],['mixed','MX_BettingMixed']] as const){
+      const b=this.button(key,()=>this.settings.updateAppearance({bettingLayout:mode}));
+      bettingModes.append(b);
+      this.appearanceRefresh.push(()=>b.setAttribute('aria-pressed',String(this.settings.appearance.bettingLayout===mode)));
+    }
+    quick.append(this.heading('MX_BettingLayout'),bettingModes);
     const submitHeading=this.heading('MX_SliderSubmit');
     const submitModes=element('div','mx-settings-modes mx-settings-submit-modes');
     for(const [mode,key] of [['release','MX_SliderRelease'],['confirm','MX_SliderConfirm']] as const){
@@ -164,9 +172,11 @@ export class PersonalSettingsView {
     custom.append(this.heading('UIGameplaySetting_CustomPotTip'),this.range,limits);
     const reset=this.button('MX_ResetQuickSettings',()=>{this.selectedShortcut=0;this.settings.resetQuickSettings();});reset.className='mx-settings-reset';quick.append(modes,this.shortcuts,custom,reset);
     const system=this.pages[2]!;
-    for(const [key,get,set] of [
-      ['UITexasSetting_LrI45uIK',()=>this.settings.soundOn,(v:boolean)=>this.settings.setSoundOnToStorage(v)],
-    ] as const){const row=element('div','mx-settings-system-row');const b=element('button','mx-settings-switch');b.type='button';b.setAttribute('role','switch');i18nLabel.bind(b,()=>i18nMgr.Get(key),'aria-label');b.onclick=()=>set(!get());this.switches.push(b);
+    for(const [id,key,get,set] of [
+      ['sound','UITexasSetting_LrI45uIK',()=>this.settings.soundOn,(v:boolean)=>this.settings.setSoundOnToStorage(v)],
+      ['oneKeyMute','UIGameplaySetting_OneKeyMute',()=>this.settings.oneKeyMute,(v:boolean)=>this.settings.setOneKeyMuteToStorage(v)],
+      ['oneKeyPowerSaving','UIGameplaySetting_OneKeyPowerSaving',()=>this.settings.oneKeyPowerSaving,(v:boolean)=>this.settings.setOneKeyPowerSavingToStorage(v)],
+    ] as const){const row=element('div','mx-settings-system-row');row.dataset.setting=id;const b=element('button','mx-settings-switch');b.type='button';b.dataset.setting=id;b.setAttribute('role','switch');i18nLabel.bind(b,()=>i18nMgr.Get(key),'aria-label');b.onclick=()=>set(!get());this.switches.push(b);this.switchGetters.push(get);
       const state=element('span','mx-settings-switch-state',()=>i18nMgr.Get(get()?'UICreateRoom_Opened':'UIMineSixCloseHas'));this.switchStates.push(state);
       row.append(element('span','mx-settings-system-label',()=>i18nMgr.Get(key)),state,b);system.append(row);}
     this.body.append(...this.pages);
@@ -176,7 +186,7 @@ export class PersonalSettingsView {
       if(e.key==='Escape'){e.stopPropagation();this.close();}
       if(e.key==='Tab'){const items=[...this.panel.querySelectorAll<HTMLElement>('button,input')].filter(n=>n.getClientRects().length&&!(n as HTMLButtonElement).disabled);const first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}
     };
-    for(const event of [Settings.APPEARANCE_CHANGE,Settings.SLIDER_SUBMIT_CHANGE,Settings.DESK_TYPE_CHANGE,Settings.POKER_CARD_TYPE_CHANGE,Settings.SHORTCUTS_CHANGGE,Settings.SOUND_ON_CHANGE,Settings.SHOW_BB])this.off.push(this.settings.on(event,()=>this.refresh()));
+    for(const event of [Settings.APPEARANCE_CHANGE,Settings.SLIDER_SUBMIT_CHANGE,Settings.DESK_TYPE_CHANGE,Settings.POKER_CARD_TYPE_CHANGE,Settings.SHORTCUTS_CHANGGE,Settings.SOUND_ON_CHANGE,Settings.ONE_KEY_MUTE_CHANGE,Settings.ONE_KEY_POWER_SAVING_CHANGE,Settings.SHOW_BB])this.off.push(this.settings.on(event,()=>this.refresh()));
     this.off.push(this.settings.on(Settings.ACCOUNT_CHANGE,()=>{this.generation++;this.selectedShortcut=0;this.close();this.refresh();}));
     this.selectTab(0);this.refresh();
   }
@@ -204,7 +214,7 @@ export class PersonalSettingsView {
     this.desks.forEach((b,i)=>b.setAttribute('aria-pressed',String(numbered&&i+1===this.settings.deskType)));
     this.cards.forEach((b,i)=>b.setAttribute('aria-pressed',String(i+1===this.settings.pokerCardType)));
     this.modes.forEach((b,i)=>b.setAttribute('aria-pressed',String(i+1===this.settings.shortCutMode)));
-    this.switches[0]!.setAttribute('aria-checked',String(this.settings.soundOn));
+    this.switches.forEach((b,i)=>b.setAttribute('aria-checked',String(this.switchGetters[i]!())));
     this.switchStates.forEach((label,i)=>i18nLabel.bind(label,()=>i18nMgr.Get(this.switches[i]!.getAttribute('aria-checked')==='true'?'UICreateRoom_Opened':'UIMineSixCloseHas')));
     // 修改底池比例时复用按钮节点，保留焦点。
     if(this.shortcuts.children.length!==this.settings.shortCuts.length){
