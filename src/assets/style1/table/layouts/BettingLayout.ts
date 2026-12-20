@@ -2,6 +2,7 @@ import type { TableLayout, LayoutContentOptions } from '../../../../ui/TableLayo
 import type { BettingLayoutId } from '../../../../data/TexasGamePersonalSettings.js';
 import type { TableSnapshot } from '../../../../core/types.js';
 import { handCardCount } from '../../../../logic/HandCardCount.js';
+import {adjustBettingSeats} from './betting-seat-layout.js';
 import {betEdges} from './seat-bet-layout.js';
 import metrics from './betting-layout.json' with {type:'json'};
 /** Seated portrait betting area, shared by all table skins. The delegate retains
@@ -51,6 +52,22 @@ export class BettingLayout implements TableLayout {
       });
       this.contentOrigin={x:this.base.origin.x,y:boardY};
     }
+    if((options.seated??this.seated)&&!this.landscape&&this.bettingLayout!=='original'&&this.id==='original'){
+      const {u,top}=this.area(),unit=u/this.unit;
+      const quickTop=top+(metrics.quickY-metrics.quickSize/2)*u;
+      const bottom=(quickTop-33*u)/this.unit;
+      const gap=options.dual?content.secondBoard.y-content.board.y:0;
+      const scale=content.board.scale??1;
+      content.secondBoard.y=bottom-88*scale;
+      content.board.y=content.secondBoard.y-gap;
+      content.total.y=205*unit;content.pool.y=233*unit;content.info.y=300*unit;
+      Object.assign(content.styles,{'--mx-new-original-board-bottom':`${bottom}px`,
+        '--mx-side-add-center-y':`${top+(metrics.avatarY+26)*u}px`});
+      this.contentOrigin={x:content.board.x,y:(content.board.y+content.secondBoard.y)/2};
+    }
+    if((options.seated??this.seated)&&!this.landscape&&this.bettingLayout!=='original'){
+      const {u,top}=this.area();content.styles['--mx-side-add-center-y']=`${top+(metrics.avatarY+(this.id==='classic'?67:this.id==='original'?26:20))*u}px`;
+    }
     return content;
   }
   private active(state:TableSnapshot){return !this.landscape&&!!state.mySeat&&this.bettingLayout!=='original';}
@@ -95,7 +112,7 @@ export class BettingLayout implements TableLayout {
     p.betX=local(308.574292-metrics.avatarX);
     p.betY=local(metrics.cardsY-metrics.avatarY);
     p.betAnchor='left';
-    p.dealerX=0;p.dealerY=local((this.bettingLayout==='mixed'?189.994:187.505)-metrics.avatarY);
+    p.dealerX=local(20);p.dealerY=local(20);
     p.styles={
       '--mx-betting-hand-x':`${p.cardsX}px`,
       '--mx-betting-type-y':`${local(metrics.typeY-metrics.avatarY)}px`,
@@ -106,6 +123,8 @@ export class BettingLayout implements TableLayout {
       '--mx-betting-dealer-height':`${local(29.766075)}px`,
       '--mx-betting-card-height':`${120*metrics.cardHeight/metrics.cardWidth}px`,
     };
+    const content=this.content({seated:true,dual:!!state.secondCommunity?.length,boardSize:publicCardScale,jackpotHeight:0});
+    adjustBettingSeats(this,seats,state,(state.secondCommunity?.length?content.secondBoard.y:content.board.y)+(this.id==='original'?88:80.46)*(content.board.scale??1),this.area().u,(this.area().top+(metrics.quickY-metrics.quickSize/2)*this.area().u)/this.unit);
     return seats;
   }
   controls(state:TableSnapshot,buttonSize:number){
@@ -120,6 +139,7 @@ export class BettingLayout implements TableLayout {
       '--mx-op-fold-x':`${-metrics.sideX*u}px`,'--mx-op-main-x':`${metrics.sideX*u}px`,
       '--mx-op-raise-size':`${size}px`,'--mx-op-fold-size':`${sideWidth}px`,
       '--mx-op-button-size':`${sideWidth}px`,'--mx-op-button-height':`${sideHeight}px`,
+      '--mx-new-add-y':`${top+(metrics.avatarY+(this.id==='classic'?67:this.id==='original'?26:20))*u}px`,
       '--mx-betting-side-height':`${sideHeight}px`,'--mx-betting-font':`${14.93635*u*buttonSize}px`,
       '--mx-betting-radius':`${metrics.sideRadius*u*buttonSize}px`,'--mx-betting-ui-unit':`${u}px`,
       '--mx-betting-button-unit':`${u*buttonSize}px`,

@@ -1,10 +1,10 @@
 <svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
 <foreignObject x="inf" y="inf" width="-inf" height="-inf"><div xmlns="http://www.w3.org/1999/xhtml" style="backdrop-filter:blur(7.99px);clip-path:url(#bgblur_0_0_1388_clip_path);height:100%;width:100%"></div></foreignObject><g id="Ellipse 1848" opacity="0" filter="url(#filter0_di_0_1388)" data-figma-bg-blur-radius="15.9807">
-<ellipse cx="21.0484" cy="20.9235" rx="21.0484" ry="20.9235" fill="url(#paint0_linear_0_1388)" shape-rendering="crispEdges"/>
+<ellipse cx="21.0484" cy="20.9235" rx="21.0484" ry="20.9235" fill="url(#paint0_linear_0_1388)" shape-rendering="geometricPrecision"/>
 <mask id="stroke0_0_1388" fill="white">
 <path d="M42.0968 20.9235C42.0968 32.4793 32.6731 41.847 21.0484 41.847C9.42369 41.847 0 32.4793 0 20.9235C0 9.36778 9.42369 0 21.0484 0C32.6731 0 42.0968 9.36778 42.0968 20.9235Z"/>
 </mask>
-<ellipse cx="21.0484" cy="20.9235" rx="21.0484" ry="20.9235" stroke-width="1.43964" stroke="url(#paint1_linear_0_1388)" shape-rendering="crispEdges" mask="url(#stroke0_0_1388)"/>
+<ellipse cx="21.0484" cy="20.9235" rx="21.0484" ry="20.9235" stroke-width="1.43964" stroke="url(#paint1_linear_0_1388)" shape-rendering="geometricPrecision" mask="url(#stroke0_0_1388)"/>
 </g>
 <defs>
 <filter id="filter0_di_0_1388" x="inf" y="inf" width="-inf" height="-inf" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">

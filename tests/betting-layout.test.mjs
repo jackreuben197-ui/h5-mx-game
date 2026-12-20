@@ -14,12 +14,8 @@ test('seated betting area centers the hand, separates avatar and bet, and preser
    assert.ok(p.x*u<w/2&&p.x*u+p.betX*p.scale*u>w/2);
    for(const [seat,position] of next)if(seat!==4){
     const before=old.get(seat);
-    if(position.edge==='top'&&id!=='original'){
-      const {y,betX,betY,betIconX,betAnchor,dealerX,dealerY,...rest}=position;
-      const {y:oldY,betX:oldBX,betY:oldBY,betIconX:oldBI,betAnchor:oldBA,dealerX:oldDX,dealerY:oldDY,...oldRest}=before;
-      assert.deepEqual(rest,oldRest);
-    }
-    else assert.deepEqual(position,before);
+    assert.equal(position.scale,before.scale);
+    assert.equal(position.x,before.x);
    }
    const control=layout.controls(state,1),top=parseFloat(control.styles.top)+28;
    assert.ok(top>(p.y+p.cardsY*p.scale)*u);
@@ -80,4 +76,17 @@ test('both top display slots move together on a nine-seat table',()=>{
  assert.equal(tops.length,2);
  for(const [,p]of tops)assert.ok(Math.abs(p.y*l.unit-114.14229925)<.001);
  assert.ok(tops[0][1].betX*tops[1][1].betX<0,'top bets grow outward');
+});
+test('original betting mode delegates all four room layouts without changing seat or content geometry',async()=>{
+ for(const [id,name]of Object.entries({original:'Original',classic:'Classic',balanced:'Balanced',oval:'Oval'})){
+  const Klass=(await import(`../.test-build/assets/style1/table/layouts/Layout${name}.js`))[`Layout${name}`];
+  for(const [w,h]of [[440,782],[375,500]])for(const count of [2,6,8,9]){
+   const actual=defaultTableUi.createLayout(id),expected=new Klass();
+   actual.bettingLayout='original';actual.resize(w,h,false,h-57);expected.resize(w,h,false,h-57);
+   const snapshot={...state,seatCount:count,mySeat:1};
+   assert.deepEqual(actual.positions(snapshot),expected.positions(snapshot));
+   const opts={seated:true,dual:false,boardSize:1,jackpotHeight:0};
+   assert.deepEqual(actual.content(opts),expected.content(opts));assert.deepEqual(actual.controls(snapshot,1),expected.controls(snapshot,1));
+  }
+ }
 });

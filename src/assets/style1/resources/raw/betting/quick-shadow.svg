@@ -1,7 +1,7 @@
 <svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="52.7005" height="52.7005" viewBox="0 0 52.7005 52.7005" fill="none" xmlns="http://www.w3.org/2000/svg">
 <foreignObject x="-13.3855" y="-14.0343" width="74.2812" height="74.2812"><div xmlns="http://www.w3.org/1999/xhtml" style="backdrop-filter:blur(7.99px);clip-path:url(#bgblur_0_0_1215_clip_path);height:100%;width:100%"></div></foreignObject><g id="&#229;&#191;&#171;&#230;&#141;&#183;&#229;&#138;&#160;&#230;&#179;&#168;&#229;&#156;&#134;&#233;&#146;&#174; / 100%" filter="url(#filter0_di_0_1215)" data-figma-bg-blur-radius="15.9807">
-<circle cx="23.755" cy="23.1062" r="21.1598" fill="url(#paint0_linear_0_1215)" shape-rendering="crispEdges"/>
-<circle cx="23.755" cy="23.1062" r="20.7999" stroke-width="0.719818" stroke="url(#paint1_linear_0_1215)" shape-rendering="crispEdges"/>
+<circle cx="23.755" cy="23.1062" r="21.1598" fill="url(#paint0_linear_0_1215)" shape-rendering="geometricPrecision"/>
+<circle cx="23.755" cy="23.1062" r="20.7999" stroke-width="0.719818" stroke="url(#paint1_linear_0_1215)" shape-rendering="geometricPrecision"/>
 </g>
 <defs>
 <filter id="filter0_di_0_1215" x="-13.3855" y="-14.0343" width="74.2812" height="74.2812" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">

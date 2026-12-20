@@ -1,6 +1,7 @@
 import { componentBox } from '../../ComponentBox.js';
 import config from './config.json';
 import { LayoutPreview } from '../../appearance/LayoutPreview.js';
+import { BettingLayoutPreview } from '../../appearance/BettingLayoutPreview.js';
 import { renderedTableAppearance } from '../../appearance/TableAppearanceContext.js';
 import defaultSettings, { TexasGamePersonalSettings as Settings, shortCutMode, TABLE_CARD_BACKS, TABLE_FELT_COLORS, TABLE_SIZE_STEPS, type TableLayoutId } from '../../../../../data/TexasGamePersonalSettings.js';
 import { i18nMgr } from '../../../../../i18n/i18nMgr.js';
@@ -138,9 +139,26 @@ export class PersonalSettingsView {
       pictures.hidden=false;expand.hidden=true;this.desks.forEach(b=>b.hidden=false);
     });
     const quick=this.pages[1]!;
-    const bettingModes=element('div','mx-settings-modes');
+    const bettingPreviewAssets={
+      heartCornerSm:config.paths.bettingPreviewHeartCornerSm,
+      heartMainSm:config.paths.bettingPreviewHeartMainSm,
+      clubCornerSm:config.paths.bettingPreviewClubCornerSm,
+      clubMainSm:config.paths.bettingPreviewClubMainSm,
+      foldOriginal:config.paths.bettingPreviewFoldOriginal,
+      heartCornerLg:config.paths.bettingPreviewHeartCornerLg,
+      heartMainLg:config.paths.bettingPreviewHeartMainLg,
+      clubCornerLg:config.paths.bettingPreviewClubCornerLg,
+      clubMainLg:config.paths.bettingPreviewClubMainLg,
+      avatar:config.paths.bettingPreviewAvatar,
+      foldRound:config.paths.bettingPreviewFoldRound,
+      foldMixed:config.paths.bettingPreviewFoldMixed,
+    };
+    const bettingModes=element('div','mx-settings-betting-layouts');
     for(const [mode,key] of [['original','MX_BettingOriginal'],['round','MX_BettingRound'],['mixed','MX_BettingMixed']] as const){
-      const b=this.button(key,()=>this.settings.updateAppearance({bettingLayout:mode}));
+      const b=element('button','mx-betting-layout-option');b.type='button';b.dataset.bettingLayout=mode;
+      b.onclick=()=>this.settings.updateAppearance({bettingLayout:mode});
+      const radio=element('span','mx-betting-layout-radio');radio.setAttribute('aria-hidden','true');
+      b.append(radio,new BettingLayoutPreview(mode,bettingPreviewAssets).root,element('span','mx-betting-layout-label',()=>i18nMgr.Get(key)));
       bettingModes.append(b);
       this.appearanceRefresh.push(()=>b.setAttribute('aria-pressed',String(this.settings.appearance.bettingLayout===mode)));
     }
@@ -172,13 +190,20 @@ export class PersonalSettingsView {
     custom.append(this.heading('UIGameplaySetting_CustomPotTip'),this.range,limits);
     const reset=this.button('MX_ResetQuickSettings',()=>{this.selectedShortcut=0;this.settings.resetQuickSettings();});reset.className='mx-settings-reset';quick.append(modes,this.shortcuts,custom,reset);
     const system=this.pages[2]!;
-    for(const [id,key,get,set] of [
-      ['sound','UITexasSetting_LrI45uIK',()=>this.settings.soundOn,(v:boolean)=>this.settings.setSoundOnToStorage(v)],
-      ['oneKeyMute','UIGameplaySetting_OneKeyMute',()=>this.settings.oneKeyMute,(v:boolean)=>this.settings.setOneKeyMuteToStorage(v)],
-      ['oneKeyPowerSaving','UIGameplaySetting_OneKeyPowerSaving',()=>this.settings.oneKeyPowerSaving,(v:boolean)=>this.settings.setOneKeyPowerSavingToStorage(v)],
-    ] as const){const row=element('div','mx-settings-system-row');row.dataset.setting=id;const b=element('button','mx-settings-switch');b.type='button';b.dataset.setting=id;b.setAttribute('role','switch');i18nLabel.bind(b,()=>i18nMgr.Get(key),'aria-label');b.onclick=()=>set(!get());this.switches.push(b);this.switchGetters.push(get);
-      const state=element('span','mx-settings-switch-state',()=>i18nMgr.Get(get()?'UICreateRoom_Opened':'UIMineSixCloseHas'));this.switchStates.push(state);
-      row.append(element('span','mx-settings-system-label',()=>i18nMgr.Get(key)),state,b);system.append(row);}
+    for(const [id,key,descKey,get,set] of [
+      ['sound','UITexasSetting_LrI45uIK',null,()=>this.settings.soundOn,(v:boolean)=>this.settings.setSoundOnToStorage(v)],
+      ['oneKeyMute','UIGameplaySetting_OneKeyMute','MX_OneKeyMuteDesc',()=>this.settings.oneKeyMute,(v:boolean)=>this.settings.setOneKeyMuteToStorage(v)],
+      ['oneKeyPowerSaving','UIGameplaySetting_OneKeyPowerSaving','MX_OneKeyPowerSavingDesc',()=>this.settings.oneKeyPowerSaving,(v:boolean)=>this.settings.setOneKeyPowerSavingToStorage(v)],
+    ] as const){
+      const row=element('div','mx-settings-system-row');row.dataset.setting=id;
+      const b=element('button','mx-settings-switch');b.type='button';b.dataset.setting=id;b.setAttribute('role','switch');i18nLabel.bind(b,()=>i18nMgr.Get(key),'aria-label');b.onclick=()=>set(!get());
+      this.switches.push(b);this.switchGetters.push(get);
+      const header=element('div','mx-settings-system-header');
+      header.append(element('span','mx-settings-system-label',()=>i18nMgr.Get(key)),b);
+      const state=element('span','mx-settings-switch-state',()=>i18nMgr.Get(descKey??(get()?'UICreateRoom_Opened':'UIMineSixCloseHas')));
+      if(!descKey)this.switchStates.push(state);
+      row.append(header,state);system.append(row);
+    }
     this.body.append(...this.pages);
     this.status.setAttribute('role','status');this.panel.append(title,tabs,this.body,this.status);this.root.append(this.panel);
     this.root.onclick=e=>{if(e.target===this.root)this.close();};
