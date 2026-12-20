@@ -6,6 +6,7 @@ import { LoadingAssets } from '../LoadingAssets.js';
 import { i18nMgr } from '../../../i18n/i18nMgr.js';
 import { usesReducedTableRendering } from './layouts/stage-scaling.js';
 import { resources } from 'virtual:mx-images';
+import { retainResourceFootprint } from '../../../logic/ResourceFootprint.js';
 export { resources };
 // Retain decoded source images for the lifetime of this client module.
 const images = new Map<string, HTMLImageElement>();
@@ -23,7 +24,7 @@ export function imageReady(url: string): Promise<void> {
       }, 15000);
       image.onload = () => {
         clearTimeout(timer);
-        image.decode().then(resolve, reject);
+        image.decode().then(()=>{if(images.get(url)===image)retainResourceFootprint('imageCache',image.naturalWidth*image.naturalHeight*4);resolve();}, reject);
       };
       image.onerror = () => {
         clearTimeout(timer);

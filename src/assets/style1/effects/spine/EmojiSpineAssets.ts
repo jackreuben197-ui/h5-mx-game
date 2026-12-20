@@ -1,3 +1,4 @@
+import { retainResourceFootprint } from '../../../../logic/ResourceFootprint.js';
 export interface SpineClipConfig {
     spine: string; animation: string; propCode?: string; type?: number; sound?: string; assetGroup?: 'prop' | 'diamond';
 }
@@ -39,6 +40,7 @@ export class EmojiSpineAssets {
             });
             images.set(name, image);
         }));
+        for(const image of images.values())retainResourceFootprint('spineImages',image.naturalWidth*image.naturalHeight*4);
         return {atlas, binary: new Uint8Array(binary), images};
     }
 }

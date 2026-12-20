@@ -326,7 +326,8 @@ export class MxRoomHost implements RoomHost {
     this.roomData.media?.destroy();
     this.roomData = data;
     context.diagnostics = TableDiagnostics.forHttp({roomID:target.roomID,matchID:target.matchID,
-      roomType:target.roomType,gameType:data.record?.gameType??0}, this.http, signal);
+      roomType:target.roomType,gameType:data.record?.gameType??0}, this.http, signal,
+      this.session.userID>0&&!this.session.isGuestAccount&&this.session.token?String(this.session.userID):undefined);
     if([2,3].includes(data.record?.antiCheatType??0)){
       data.media = new TableMedia(data,this.session.userRID,this.http,this.globalConfig,signal,message=>this.transport.send('showToast',{message}),target.matchID,async()=>{
         if(this.current===context&&this.roomData===data&&!signal.aborted)await this.requestStandup(context,signal);

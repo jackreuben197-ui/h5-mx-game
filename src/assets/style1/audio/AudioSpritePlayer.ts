@@ -1,6 +1,7 @@
 import { MediaElementSegment } from '../media/MediaElementSegment.js';
 import { media } from 'virtual:mx-media';
 import { mediaRange, type MediaRule } from './MediaRule.js';
+import { retainResourceFootprint } from '../../../logic/ResourceFootprint.js';
 /** One decoded buffer per pack, multiple independently stoppable voices. No game-engine dependency. */
 export class AudioSpritePlayer {
   private context?:AudioContext;
@@ -8,6 +9,7 @@ export class AudioSpritePlayer {
   private requests=new Set<AbortController>();
   private voices=new Set<()=>void>();
   private disposed=false;
+  private footprints=new Set<()=>void>();
   unlock():void {
     if(this.disposed)return;
     this.context??=new AudioContext();
@@ -19,6 +21,7 @@ export class AudioSpritePlayer {
     const timeout=setTimeout(()=>controller.abort(),15000);
     task=fetch(url,{signal:controller.signal}).then(response=>{if(!response.ok)throw new Error(`Audio HTTP ${response.status}`);return response.arrayBuffer();})
       .then(data=>{if(this.disposed)throw new Error('Audio player disposed');return this.context!.decodeAudioData(data);})
+      .then(buffer=>{if(!this.disposed)this.footprints.add(retainResourceFootprint('audioBuffers',buffer.length*buffer.numberOfChannels*4));return buffer;})
       .catch(error=>{this.buffers.delete(url);throw error;})
       .finally(()=>{clearTimeout(timeout);this.requests.delete(controller);});
     this.buffers.set(url,task);return task;
@@ -61,6 +64,7 @@ export class AudioSpritePlayer {
   stop():void {for(const stop of [...this.voices])stop();}
   destroy():void {
     this.disposed=true;this.stop();for(const request of this.requests)request.abort();this.requests.clear();this.buffers.clear();
+    for(const release of this.footprints)release();this.footprints.clear();
     if(this.context)void this.context.close().catch(()=>{});this.context=undefined;
   }
 }
