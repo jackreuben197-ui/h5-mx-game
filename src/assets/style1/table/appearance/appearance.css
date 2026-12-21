@@ -305,7 +305,7 @@
 .mx-seat .mx-hole-cards:has(.mx-card[data-card-value="0"]){z-index:7}
 
 .mx-table:not([data-table-layout=original]):not([data-orientation=landscape]) .mx-seat :is(.mx-avatar-fallback,.mx-avatar,.mx-avatar-border){box-shadow:none;filter:none}
-.mx-table:is([data-table-layout=balanced],[data-table-layout=oval]):not([data-orientation=landscape]) .mx-avatar-border{background:none!important;border:0;z-index:4;box-shadow:0 0 1px 5.6px #f2f2f24d,0 3px 6px .6px #00000024!important}
+.mx-table:is([data-table-layout=balanced],[data-table-layout=oval]):not([data-orientation=landscape]) .mx-avatar-border{background:none!important;border:0;z-index:1;box-shadow:0 0 1px 5.6px #f2f2f24d,0 3px 6px .6px #00000024!important}
 .mx-table[data-table-layout=balanced][data-orientation=portrait] .mx-avatar{background-color:#345c59}
 .mx-table[data-table-layout=balanced][data-orientation=portrait] .mx-avatar-border{
   /* Join the two antialiased edges under the translucent frame. */

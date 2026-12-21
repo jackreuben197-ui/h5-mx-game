@@ -8,13 +8,7 @@
   "paths": {
     "fold": "raw/ui/fold.png",
     "call": "raw/ui/call.png",
-    "raise": "raw/ui/raise.png",
-    "quickSurface": "raw/betting/quick-surface.svg",
-    "quickShadow": "raw/betting/quick-shadow.svg"
-  },
-  "images": {
-    "quickSurface": { "pack": false },
-    "quickShadow": { "pack": false }
+    "raise": "raw/ui/raise.png"
   },
   "layout": {
     "portrait": {

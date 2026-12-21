@@ -44,7 +44,6 @@ export class BettingLayout implements TableLayout {
       const infoTop=Math.max(center.infoTop*unit,boardBottom+6*unit);
       content.info.y=infoTop+25.05*unit;
       Object.assign(content.styles,{
-        '--mx-room-info-width':`${240*unit}px`,
         '--mx-betting-stage-unit':`${unit}px`,
         '--mx-betting-room-font':`${14.521739*unit}px`,
         '--mx-betting-pot-height':`${center.potHeight*unit}px`,
@@ -55,18 +54,34 @@ export class BettingLayout implements TableLayout {
     if((options.seated??this.seated)&&!this.landscape&&this.bettingLayout!=='original'&&this.id==='original'){
       const {u,top}=this.area(),unit=u/this.unit;
       const quickTop=top+(metrics.quickY-metrics.quickSize/2)*u;
-      const bottom=(quickTop-33*u)/this.unit;
+      const maxBoardBottom=405.5*u+Math.max(0,quickTop-438.5*u)*.35;
+      const bottom=Math.min(quickTop-33*u,maxBoardBottom)/this.unit;
       const gap=options.dual?content.secondBoard.y-content.board.y:0;
       const scale=content.board.scale??1;
       content.secondBoard.y=bottom-88*scale;
       content.board.y=content.secondBoard.y-gap;
-      content.total.y=205*unit;content.pool.y=233*unit;content.info.y=300*unit;
+      const boardTop=content.board.y-88*scale;
+      const infoY=Math.min(300*unit,boardTop-28*unit);
+      const poolY=Math.min(233*unit,infoY-42*unit);
+      const totalY=Math.min(205*unit,poolY-28*unit);
+      content.total.y=totalY;content.pool.y=poolY;content.info.y=infoY;
       Object.assign(content.styles,{'--mx-new-original-board-bottom':`${bottom}px`,
-        '--mx-side-add-center-y':`${top+(metrics.avatarY+26)*u}px`});
+        '--mx-side-add-center-y':`${top+(metrics.avatarY+26)*u}px`,
+        '--mx-jackpot-y':`${Math.max(138*unit,totalY-36*unit)}px`,
+        '--mx-calltime-y':`${(poolY+infoY)/2}px`});
       this.contentOrigin={x:content.board.x,y:(content.board.y+content.secondBoard.y)/2};
     }
     if((options.seated??this.seated)&&!this.landscape&&this.bettingLayout!=='original'){
       const {u,top}=this.area();content.styles['--mx-side-add-center-y']=`${top+(metrics.avatarY+(this.id==='classic'?67:this.id==='original'?26:20))*u}px`;
+    }
+    if(!this.landscape&&this.bettingLayout!=='original'){
+      const unit=this.area().u/this.unit;
+      const jackpotScale=Number(content.styles['--mx-jackpot-scale']??this.suggest);
+      const half=38.5*jackpotScale;
+      const potHalf=content.styles['--mx-betting-pot-height']?parseFloat(content.styles['--mx-betting-pot-height'])/2:45;
+      const upper=content.total.y-potHalf-8*unit-half;
+      const current=parseFloat(content.styles['--mx-jackpot-y']??String(upper));
+      content.styles['--mx-jackpot-y']=`${this.id==='original'?upper:Math.min(current,upper)}px`;
     }
     return content;
   }
@@ -124,7 +139,9 @@ export class BettingLayout implements TableLayout {
       '--mx-betting-card-height':`${120*metrics.cardHeight/metrics.cardWidth}px`,
     };
     const content=this.content({seated:true,dual:!!state.secondCommunity?.length,boardSize:publicCardScale,jackpotHeight:0});
-    adjustBettingSeats(this,seats,state,(state.secondCommunity?.length?content.secondBoard.y:content.board.y)+(this.id==='original'?88:80.46)*(content.board.scale??1),this.area().u,(this.area().top+(metrics.quickY-metrics.quickSize/2)*this.area().u)/this.unit);
+    const boardScale=content.board.scale??1,boardHalfH=(this.id==='original'?88:80.46)*boardScale;
+    const board={x:content.board.x,top:content.board.y-boardHalfH,bottom:(state.secondCommunity?.length?content.secondBoard.y:content.board.y)+boardHalfH,halfWidth:365*boardScale};
+    adjustBettingSeats(this,seats,state,board,this.area().u,(this.area().top+(metrics.quickY-metrics.quickSize/2)*this.area().u)/this.unit);
     return seats;
   }
   controls(state:TableSnapshot,buttonSize:number){

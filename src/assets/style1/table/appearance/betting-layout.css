@@ -1,6 +1,6 @@
 /* Figma new-one: 37:14922 (mixed), 37:15465 (round), 440px portrait.
    Distances below are local design units, supplied by BettingLayout. */
-.mx-quick-design-surface,.mx-quick-design-shadow{display:none}
+.mx-quick-design-surface{display:none}
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-seat-mine{--mx-hero-card-height:var(--mx-betting-card-height)}
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-seat-mine .mx-seat-hand-type{left:var(--mx-betting-hand-x);top:var(--mx-betting-type-y);width:calc(36 * var(--mx-betting-local-unit));height:calc(18 * var(--mx-betting-local-unit));font-size:calc(8.637 * var(--mx-betting-local-unit))}
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-seat-mine .mx-player-info{left:calc(-33.917965 * var(--mx-betting-local-unit));top:var(--mx-betting-info-y);width:calc(67.83593 * var(--mx-betting-local-unit));min-height:calc(24.0036 * var(--mx-betting-local-unit));padding:calc(3.293 * var(--mx-betting-local-unit)) calc(3.529 * var(--mx-betting-local-unit));border-radius:calc(9.135 * var(--mx-betting-local-unit));translate:var(--identity-origin-x) var(--identity-origin-y)}
@@ -17,8 +17,8 @@
 .mx-quick-bet[data-slot='3']{--mx-betting-quick-x:var(--mx-betting-quick-pitch)}
 .mx-quick-bet[data-slot='4']{--mx-betting-quick-x:calc(2 * var(--mx-betting-quick-pitch))}
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-quick-bg{display:none}
-.mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-quick-design-surface{display:block;position:absolute;left:0;top:0;width:99.474%;height:98.883%;pointer-events:none}
-.mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-quick-design-shadow{display:block;position:absolute;inset:-4.6% -18.4% -19.93% -6.13%;pointer-events:none}
+/* Native curves avoid the filtered SVG background being rasterized before table scaling. */
+.mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-quick-design-surface{display:block;position:absolute;inset:0;pointer-events:none;border-radius:50%;background:linear-gradient(#fff,#ffffff38);box-shadow:inset 0 0 0 calc(.719818 / 42.31966 * var(--mx-op-quick-width)) #ffffff80,inset calc(.913185 / 42.31966 * var(--mx-op-quick-width)) calc(.913185 / 42.31966 * var(--mx-op-quick-width)) calc(1.82637 / 42.31966 * var(--mx-op-quick-width)) #f2f2f233,calc(2.5952 / 42.31966 * var(--mx-op-quick-width)) calc(3.24401 / 42.31966 * var(--mx-op-quick-width)) calc(5.1904 / 42.31966 * var(--mx-op-quick-width)) #00000040}
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-quick-title{top:27.08%;font-weight:400}
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-quick-ratio{top:64.66%;font-weight:400}
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-quick-value-bg{top:calc(100% + 3.584 / 42.31966 * var(--mx-op-quick-width));transform:translateX(-50%);width:max-content;min-width:100%;height:37%;border-radius:calc(9.045 / 42.31966 * var(--mx-op-quick-width));background-image:none!important;background-color:#ffffff26;opacity:1}
@@ -56,3 +56,7 @@
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-seat-new-backs .mx-small-cards .mx-card-slot{left:calc(var(--mx-back-index) * var(--mx-new-back-pitch))!important;top:0!important;width:var(--mx-new-back-width)!important;height:var(--mx-new-back-height)!important;margin:0!important;transform:none!important}
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-operation[data-mode=actions] .mx-add-time{top:calc(var(--mx-new-add-y) - var(--mx-operation-row-y))}
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-operation[data-mode=raise] .mx-add-time{top:var(--mx-new-add-y)}
+
+/* Dealer must paint above the identity/avatar component in new betting modes. */
+.mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-seat-mine .mx-dealer{z-index:12;pointer-events:none}
+.mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape])[data-table-layout=balanced] .mx-seat:not(.mx-seat-mine) .mx-avatar-mic{top:calc(-.5 * var(--mic-size) - var(--mx-new-mic-lift,0px))}

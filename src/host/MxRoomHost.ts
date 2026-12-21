@@ -1,3 +1,4 @@
+import { partnerMode } from './PartnerMode.js';
 import { AntiCheatRoomVideo } from '../net/messages/other/AntiCheatRoomVideo.js';
 import { TableMedia } from '../media/TableMedia.js';
 import { UserUsdtOrderNotify } from '../net/messages/other/UserUsdtOrderNotify.js';
@@ -69,6 +70,7 @@ interface RoomContext {
   pendingTurn?: string;
   walletClubID?: number;
   quote?: BuyInQuote;
+  quotePreparation?: object;
   panelFunds?: RoomPanelCache<{wallet:BuyInWallet;diamondBalance?:number}>;
   seatingBusy?: boolean;
   standupTask?: Promise<boolean>;
@@ -614,6 +616,7 @@ export class MxRoomHost implements RoomHost {
     const c = this.seatContext(target, seat);
     if(this.session.isGuestAccount){this.guestSitdown.begin(target,seat);throw new SeatLoginRequired();}
     if(c.seatingBusy) throw new Error('坐下请求正在处理');
+    const preparation=c.quotePreparation={};
     c.quote = undefined;
     await this.refreshUser(signal);
     this.assertBringInAllowed();
@@ -669,6 +672,7 @@ export class MxRoomHost implements RoomHost {
       min,max,step:limits.step,wallets:direct?[]:wallets,deposit:limits.needDeposit ? info.deposit : 0,returnOrNew:result.return_table && (!last || compatible) ? 1 : 0,returnAmount,returnClubID:returnAmount !== undefined ? compatible?.club_id : undefined,
       canAuto:!direct && info.retainType === 0 && returnAmount === undefined,autoReturn,
       security:{ip:info.limitIp,gps:info.limitGps,delay:info.delaySeeCard,media:info.antiCheatType >= 2} };
+    if(c.quotePreparation!==preparation)throw new Error('带入信息已失效，请重新打开');
     c.quote = quote;
     return structuredClone(quote);
   }
@@ -730,22 +734,27 @@ export class MxRoomHost implements RoomHost {
       throw error;
     } finally { c.seatingBusy = false; }
   }
+  private async loadPanelFunds(c:RoomContext,signal:AbortSignal):Promise<{wallet:BuyInWallet;diamondBalance?:number}>{
+    const diamond=this.roomData.record?.goldType===4;
+    const [,wallet,balance]=await Promise.all([this.refreshUser(signal),diamond?Promise.resolve({club_id:0,gold:0,club_name:''}):new RoomWalletRequest(this.http).execute(c.target.roomID,signal),diamond?this.diamondBalance(signal):Promise.resolve(undefined)]);
+    return {wallet,diamondBalance:balance};
+  }
   private panelFunds(c:RoomContext):RoomPanelCache<{wallet:BuyInWallet;diamondBalance?:number}>{
-    return c.panelFunds??=new RoomPanelCache(async()=>{
-      const diamond=this.roomData.record?.goldType===4;
-      const [,wallet,balance]=await Promise.all([this.refreshUser(c.signal),diamond?Promise.resolve({club_id:0,gold:0,club_name:''}):new RoomWalletRequest(this.http).execute(c.target.roomID,c.signal),diamond?this.diamondBalance(c.signal):Promise.resolve(undefined)]);
-      return {wallet,diamondBalance:balance};
-    },c.signal);
+    return c.panelFunds??=new RoomPanelCache(()=>this.loadPanelFunds(c,c.signal),c.signal);
   }
   private async prepareBringIn(target: RoomTarget, signal: AbortSignal): Promise<BuyInQuote> {
     const c=this.seatContext(target);
     if(c.seatingBusy)throw new Error('座位请求正在处理');
     const seat=this.roomData.snapshot?.myInfo?.seatId;
     if(!seat)throw new Error('请先坐下');
+    const preparation=c.quotePreparation={};
     c.quote=undefined;
-    await this.refreshUser(signal);
+    const partner=partnerMode.matchesToken(this.session.token);
+    if(!partner){await this.refreshUser(signal);this.assertBringInAllowed();}
+    // Version D can receive external top-ups while the table stays open. Its
+    // buy-in must bypass both cached funds and an older background preload.
+    const {wallet,diamondBalance}=await (partner?this.loadPanelFunds(c,signal):this.panelFunds(c).get());
     this.assertBringInAllowed();
-    const {wallet,diamondBalance}=await this.panelFunds(c).get();
     signal.throwIfAborted();
     if(this.seatContext(target)!==c||this.roomData.snapshot?.myInfo?.seatId!==seat)throw new Error('座位已变更');
     const info=this.roomData.snapshot.roomInfo!,mine=this.roomData.snapshot.myInfo!,player=this.roomData.snapshot.playersList.find(p=>p.seatId===seat);
@@ -758,6 +767,7 @@ export class MxRoomHost implements RoomHost {
       min:limits.minAmount,max:limits.maxAmount,step:limits.step*50,wallets:direct?[]:[wallet],returnOrNew:0,
       deposit:limits.needDeposit?info.deposit-(player?.deposit??0):0,canAuto:!direct&&info.retainType===0,
       security:{ip:info.limitIp,gps:info.limitGps,delay:info.delaySeeCard,media:info.antiCheatType>=2}};
+    if(c.quotePreparation!==preparation)throw new Error('带入信息已失效，请重新打开');
     c.quote=q;return structuredClone(q);
   }
   async storeChips(target:RoomTarget,amount:number,signal:AbortSignal):Promise<void> {
