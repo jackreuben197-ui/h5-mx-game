@@ -12,7 +12,7 @@ try{
   near(data.top.y,{balanced:83.6,oval:99.6,classic:68.9}[layout],'top avatar');
   near(data.card.y,layout==='classic'?219.5:249.5,'community top');
   near(data.pot.y,layout==='classic'?361:layout==='oval'?173.6:169.6,'pot top');
-  near(data.info.y,layout==='classic'?309:363,'info top');
+  near(data.info.y+data.info.h/2,layout==='classic'?334.05:388.05,'info center');
   near(data.hand.y,530.571434,'hand unchanged');near(data.quick.y,438.464938,'quick unchanged');
  }
  cases++;

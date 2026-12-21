@@ -47,8 +47,7 @@
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-operation-fold .mx-seat-timer-texture{border-width:5px;border-radius:var(--mx-betting-timer-radius);box-shadow:none}
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-operation-fold .mx-seat-timer-dot{left:50%;top:50%}
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-raise-chip{width:var(--mx-betting-raise-chip-size);height:var(--mx-betting-raise-chip-size)}
-/* The design font is provided only for seated players; spectators retain the table font. */
-.mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]):not([data-table-layout=original]):has(.mx-seat-mine) .mx-room-info{font-size:calc(var(--mx-betting-room-font,38px) * var(--mx-table-text-scale))}
+/* Center text inherits each room layout's original font sizes and text settings. */
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]):not([data-table-layout=original]) .mx-pot{height:var(--mx-betting-pot-height);line-height:var(--mx-betting-pot-height)}
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]):not([data-table-layout=original]) .mx-pools{--mx-PotView-mx-pool-item-height:calc(17.6 * var(--mx-betting-stage-unit));--mx-PotView-mx-pool-side-height:calc(17.6 * var(--mx-betting-stage-unit));gap:var(--mx-betting-pool-gap)}
 /* Back-card slots use the avatar's inner lower corner only in new betting layouts. */
@@ -57,6 +56,6 @@
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-operation[data-mode=actions] .mx-add-time{top:calc(var(--mx-new-add-y) - var(--mx-operation-row-y))}
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-operation[data-mode=raise] .mx-add-time{top:var(--mx-new-add-y)}
 
-/* Dealer must paint above the identity/avatar component in new betting modes. */
-.mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-seat-mine .mx-dealer{z-index:12;pointer-events:none}
+/* Every dealer paints above avatar masks and other identity content. */
+.mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape]) .mx-seat .mx-dealer{z-index:12;pointer-events:none}
 .mx-table[data-betting-layout]:not([data-betting-layout=original]):not([data-orientation=landscape])[data-table-layout=balanced] .mx-seat:not(.mx-seat-mine) .mx-avatar-mic{top:calc(-.5 * var(--mic-size) - var(--mx-new-mic-lift,0px))}

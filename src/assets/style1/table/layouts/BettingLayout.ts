@@ -45,7 +45,6 @@ export class BettingLayout implements TableLayout {
       content.info.y=infoTop+25.05*unit;
       Object.assign(content.styles,{
         '--mx-betting-stage-unit':`${unit}px`,
-        '--mx-betting-room-font':`${14.521739*unit}px`,
         '--mx-betting-pot-height':`${center.potHeight*unit}px`,
         '--mx-betting-pool-gap':`${center.sidePoolsGap*unit}px`,
       });
