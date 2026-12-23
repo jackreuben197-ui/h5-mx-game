@@ -40,6 +40,7 @@ export class RoomRecordsService implements RoomRecords {
     private roomersTask?: Promise<void>;
     private profiles = new Map<number, PlayerProfile>();
     private profileTasks = new Map<number, Promise<PlayerProfile | null>>();
+    private prefetchTasks = new Set<number>();
     private replayTask?: Promise<ReplayHandData | null>;
     private replayHand = -1;
     private storage: ReplayStorage;
@@ -240,15 +241,14 @@ export class RoomRecordsService implements RoomRecords {
     }
     peekPlayerProfile(userRID: number): PlayerProfile | undefined { return this.profiles.get(userRID); }
     prefetchPlayers(userRIDs: number[]): Promise<void> {
-        const ids = [...new Set(userRIDs)].filter(id => Number.isSafeInteger(id) && id > 0 && !this.profiles.has(id) && !this.profileTasks.has(id));
+        const ids = [...new Set(userRIDs)].filter(id => Number.isSafeInteger(id) && id > 0 && !this.profiles.has(id) && !this.profileTasks.has(id) && !this.prefetchTasks.has(id));
         if (!ids.length) return Promise.resolve();
-        const task = this.loadProfiles(ids);
-        for (const id of ids) {
-            const pending = task.then(profiles => profiles.get(id) ?? null).finally(() => { this.profileTasks.delete(id); });
-            this.profileTasks.set(id, pending);
-            // Entry prefetch has no immediate caller for each seat; keep failures retryable without an unhandled rejection.
-            void pending.catch(() => undefined);
-        }
+        for (const id of ids) this.prefetchTasks.add(id);
+        const task = this.loadProfiles(ids).finally(() => {
+            for (const id of ids) this.prefetchTasks.delete(id);
+        });
+        // Entry prefetch has no immediate caller for each seat; keep failures retryable without an unhandled rejection.
+        void task.catch(() => undefined);
         return task.then(() => undefined);
     }
     playerProfile(userRID: number): Promise<PlayerProfile | null> {
