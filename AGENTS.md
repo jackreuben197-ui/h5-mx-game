@@ -221,7 +221,7 @@ MX 旧机器路径是 `/Users/magicd/repos/github/h5-mx-game`。上表提交仅�
 
 ## 3. 入桌主流程与支持边界
 
-1. Vue 挂载时调用 mountMxGame，立即开始隐藏预加载，不等点击房间。
+1. Vue 挂载时调用 mountMxGame。H5 联调和发布入口按外壳路由判定入口类型，官网在后台预加载牌桌，私域在 H5 首个路由实际绘制后启动后台预加载；两种入口都在挂载时建立桥接。用户提前入桌时直接使用同一加载任务。
 2. 安装 bridge 并发 ccReady / 应答 h5Ready。H5 持有登录态和 WS，发送 syncUser / syncToken / enterTable。
 3. 点击房间显示加载页，等资源真正加载、解码完成后发 Rooms(202) → EnterRoom(1002)，再根据服务端数据渲染牌桌。
 4. 后续增量消息更新数据；重连发 SyncEnter(1025)，按完整快照恢复，不重播历史发牌动画。

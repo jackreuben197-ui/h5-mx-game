@@ -81,9 +81,15 @@ try {
           import router from '/src/router/index.ts';
           import { pinia } from '/src/stores/pinia.ts';
           import { useLoginModalStore } from '/src/stores/loginModal.ts';
+          import { isChannelPackageHost } from '/src/utils/channelPackage.ts';
+          import { waitForH5RoutePaint } from '/src/utils/firstPaint.ts';
 
           const { mountMxGame } = await import(/* @vite-ignore */ ${JSON.stringify(mxEntry)});
-          const game = mountMxGame(document.getElementById('mx-table-host'), { layout: 'auto' });
+          const preloadTableResources = router.isReady().then(async () => {
+            if (isChannelPackageHost()) await waitForH5RoutePaint(router);
+            return true;
+          });
+          const game = mountMxGame(document.getElementById('mx-table-host'), { layout: 'auto', preloadTableResources });
           window.addEventListener('pagehide', event => {
             if (!event.persisted) game.destroy();
           });

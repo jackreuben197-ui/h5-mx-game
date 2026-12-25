@@ -68,6 +68,8 @@ try {
           import router from '/src/router/index.ts';
           import { pinia } from '/src/stores/pinia.ts';
           import { useLoginModalStore } from '/src/stores/loginModal.ts';
+          import { isChannelPackageHost } from '/src/utils/channelPackage.ts';
+          import { waitForH5RoutePaint } from '/src/utils/firstPaint.ts';
           (async () => {
             const cssFiles = ${JSON.stringify(cssFiles)};
             await Promise.all(cssFiles.map(file => new Promise((resolve, reject) => {
@@ -77,7 +79,11 @@ try {
             })));
             const url = new URL(${JSON.stringify(clientDir + '/' + entry.file)}, document.baseURI).href;
             const { mountMxGame } = await import(/* @vite-ignore */ url);
-            const game = mountMxGame(document.getElementById('mx-table-host'), {layout:'auto'});
+            const preloadTableResources = router.isReady().then(async () => {
+              if (isChannelPackageHost()) await waitForH5RoutePaint(router);
+              return true;
+            });
+            const game = mountMxGame(document.getElementById('mx-table-host'), { layout: 'auto', preloadTableResources });
             window.addEventListener('pagehide', event => { if (!event.persisted) game.destroy(); });
             await router.isReady();
             if (new URLSearchParams(location.search).get('login') === '1') useLoginModalStore(pinia).open();
