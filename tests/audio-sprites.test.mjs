@@ -76,15 +76,16 @@ test('transitioning AudioContext to interrupted stops active voices and concurre
  p.destroy();
 });
 
-test('gesture unlock recreates a wedged iOS interrupted AudioContext and restores playback',async t=>{
+test('gesture unlock synchronously recreates a wedged iOS interrupted or frozen-clock AudioContext',async t=>{
  t.mock.timers.enable({apis:['setTimeout']});
  const oldContext=globalThis.AudioContext,oldFetch=globalThis.fetch;
  const contexts=[],sources=[];
  globalThis.fetch=async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)});
  globalThis.AudioContext=class extends EventTarget {
-  state=contexts.length===0?'interrupted':'running';destination={};closed=false;
+  state=contexts.length===0?'running':'running';currentTime=10;destination={};closed=false;suspended=false;
   constructor(){super();contexts.push(this);}
   resume(){return Promise.resolve();}
+  suspend(){this.suspended=true;return Promise.resolve();}
   createBufferSource(){const source={connect(){},disconnect(){},start(...args){this.started=args;},stop(){this.stopped=true;}};sources.push(source);return source;}
   createGain(){return {gain:{value:1},connect(){},disconnect(){}};}
   decodeAudioData(){return Promise.resolve({duration:5,length:240000,numberOfChannels:2});}
@@ -92,9 +93,15 @@ test('gesture unlock recreates a wedged iOS interrupted AudioContext and restore
  };
  t.after(()=>{globalThis.AudioContext=oldContext;globalThis.fetch=oldFetch;});
  const p=new AudioSpritePlayer();
- p.unlock(true);
+ p.unlock();
  assert.equal(contexts.length,1);
+ // Simulate long background -> foreground where iOS reports 'running' but currentTime is frozen
+ p.suspend();
+ assert.equal(contexts[0].suspended,true);
+ p.unlock();
  t.mock.timers.tick(250);
+ // Next real user gesture synchronously recreates AudioContext within gesture activation
+ p.unlock(true);
  assert.equal(contexts.length,2);
  assert.equal(contexts[0].closed,true);
  assert.equal(audioFootprint().contextState,'running');
@@ -102,6 +109,11 @@ test('gesture unlock recreates a wedged iOS interrupted AudioContext and restore
  await tick();
  assert.equal(sources.length,1);
  assert.equal(audioFootprint().activeVoices,1);
+ // Also verify immediate synchronous recreate when already interrupted on gesture
+ contexts[1].state='interrupted';
+ p.unlock(true);
+ assert.equal(contexts.length,3);
+ assert.equal(contexts[1].closed,true);
  p.destroy();
  assert.deepEqual(audioFootprint(),{activeVoices:0,contextState:null});
 });

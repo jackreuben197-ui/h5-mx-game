@@ -20,8 +20,22 @@ export class TableSound {
   private turnTimer?:ReturnType<typeof setInterval>;
   private timerKey='';
   private lastRemaining=Infinity;
-  private visibility = () => { if (document.hidden) this.stop(); else if (this.enabled) { this.clips.unlock(); void this.music(); } };
-  private gesture = () => { if (!this.disposed && this.enabled && !document.hidden) this.clips.unlock(true); };
+  private visibility = () => {
+    if (document.hidden) {
+      this.clips.suspend();
+      this.bgm?.pause();
+      for (const stop of [...this.effects]) stop();
+      this.effects.clear();
+    } else if (this.enabled) {
+      this.clips.unlock();
+      void this.music();
+    }
+  };
+  private gesture = () => {
+    if (this.disposed || !this.enabled || document.hidden) return;
+    this.clips.unlock(true);
+    if (!this.bgm || this.bgm.paused) void this.music();
+  };
   constructor() {
     this.root.hidden = true;
     document.addEventListener('visibilitychange', this.visibility);

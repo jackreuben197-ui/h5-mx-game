@@ -12,15 +12,36 @@ export class AudioSpritePlayer {
   private disposed=false;
   private footprints=new Set<()=>void>();
   private recoveryTimer?:ReturnType<typeof setTimeout>;
+  private needsReset=false;
+  private checkAfterResume=false;
   private onStateChange=()=>{
     const state=(this.context?.state as string|undefined)??null;
     setAudioContextState(state);
-    if(state==='running'){clearTimeout(this.recoveryTimer);this.recoveryTimer=undefined;}
-    else if(state)this.stop();
+    if(state && state!=='running')this.stop();
   };
-  private resetContext():void {
+  private kickstart(context:AudioContext):void {
+    try{
+      if(typeof context.createBuffer!=='function')return;
+      const silent=context.createBuffer(1,1,22050);
+      const source=context.createBufferSource();
+      source.buffer=silent;source.connect(context.destination);source.start(0);
+    }catch{/* Best-effort iOS audio session wake. */}
+  }
+  private probeClock(target:AudioContext):void {
+    clearTimeout(this.recoveryTimer);
+    const before=typeof target.currentTime==='number'?target.currentTime:null;
+    this.recoveryTimer=setTimeout(()=>{
+      this.recoveryTimer=undefined;
+      if(this.disposed||this.context!==target)return;
+      const state=target.state as string;
+      const frozen=before!==null && typeof target.currentTime==='number' && target.currentTime<=before;
+      if(state!=='running'||frozen)this.needsReset=true;
+    },250);
+  }
+  private resetContext(fromGesture=false):void {
     if(this.disposed)return;
     clearTimeout(this.recoveryTimer);this.recoveryTimer=undefined;
+    this.needsReset=false;this.checkAfterResume=false;
     this.stop();
     for(const request of this.requests)request.abort();this.requests.clear();
     this.buffers.clear();
@@ -28,31 +49,42 @@ export class AudioSpritePlayer {
     const old=this.context;this.context=undefined;
     old?.removeEventListener?.('statechange',this.onStateChange);
     if(old)void old.close?.().catch(()=>{});
-    this.context=new AudioContext();
-    this.context.addEventListener?.('statechange',this.onStateChange);
-    const state=this.context.state as string;
+    const fresh=new AudioContext();
+    this.context=fresh;
+    fresh.addEventListener?.('statechange',this.onStateChange);
+    const state=fresh.state as string;
     setAudioContextState(state);
-    if(state!=='running' && state!=='closed')void this.context.resume?.().catch(()=>{});
+    if(state!=='running' && state!=='closed')void fresh.resume?.().catch(()=>{});
+    if(fromGesture)this.kickstart(fresh);
+  }
+  suspend():void {
+    clearTimeout(this.recoveryTimer);this.recoveryTimer=undefined;
+    this.stop();
+    if(!this.context)return;
+    this.checkAfterResume=true;
+    if((this.context.state as string)==='running')void this.context.suspend?.().catch(()=>{});
   }
   unlock(fromGesture=false):void {
     if(this.disposed)return;
+    if(fromGesture && this.context && (this.needsReset || (this.context.state as string)==='interrupted')){
+      // Recreate synchronously inside the user gesture so iOS PWA grants a fresh live audio session.
+      this.resetContext(true);
+      return;
+    }
     if(!this.context){
       this.context=new AudioContext();
       this.context.addEventListener?.('statechange',this.onStateChange);
     }
-    const state=this.context.state as string;
+    const target=this.context;
+    const state=target.state as string;
     setAudioContextState(state);
-    // iOS Safari/PWA transitions AudioContext to non-standard 'interrupted' on background/lock; resume both.
     if(state!=='running' && state!=='closed'){
-      const target=this.context;
       void target.resume?.().catch(()=>{});
-      // iOS PWA can wedge an interrupted AudioContext even after gesture resume(); recreate if still stuck.
-      if(fromGesture && !this.recoveryTimer){
-        this.recoveryTimer=setTimeout(()=>{
-          this.recoveryTimer=undefined;
-          if(!this.disposed && this.context===target && (this.context.state as string)!=='running')this.resetContext();
-        },250);
-      }
+      if(fromGesture)this.kickstart(target);
+      this.probeClock(target);
+    }else if(state==='running' && this.checkAfterResume){
+      this.checkAfterResume=false;
+      this.probeClock(target);
     }
   }
   private buffer(url:string):Promise<AudioBuffer>{
