@@ -3,6 +3,8 @@ import type { MediaRule } from './MediaRule.js';
 import config from './TableSound/config.json';
 import { AudioSpritePlayer } from './AudioSpritePlayer.js';
 import type { TableSnapshot } from '../../../core/types.js';
+import { retainAudioVoice } from '../../../logic/ResourceFootprint.js';
+const MAX_EXTERNAL_EFFECTS = 8;
 /** Native audio only. Sound stays outside protocol/data and never blocks entry. */
 export class TableSound {
   readonly root = document.createElement('div');
@@ -11,7 +13,7 @@ export class TableSound {
   private previous?: TableSnapshot;
   private bgm?: HTMLAudioElement;
   private bgmSegment?: MediaElementSegment;
-  private effects = new Set<HTMLAudioElement>();
+  private effects = new Set<() => void>();
   private disposed = false;
   private urls?: typeof import('./assets.js');
   private generation = 0;
@@ -19,11 +21,13 @@ export class TableSound {
   private timerKey='';
   private lastRemaining=Infinity;
   private visibility = () => { if (document.hidden) this.stop(); else if (this.enabled) { this.clips.unlock(); void this.music(); } };
-  private gesture = () => { if (!this.disposed && this.enabled && !document.hidden) this.clips.unlock(); };
+  private gesture = () => { if (!this.disposed && this.enabled && !document.hidden) this.clips.unlock(true); };
   constructor() {
     this.root.hidden = true;
     document.addEventListener('visibilitychange', this.visibility);
     document.addEventListener('pointerdown', this.gesture, { passive: true, capture: true });
+    document.addEventListener('touchend', this.gesture, { passive: true, capture: true });
+    document.addEventListener('click', this.gesture, { passive: true, capture: true });
   }
   async setEnabled(value: boolean): Promise<void> {
     this.enabled = value; this.generation++;
@@ -47,10 +51,23 @@ export class TableSound {
   /** Room effects use the same mute/visibility lifecycle as table sound. */
   playExternalEffect(url: string): () => void {
     if (this.disposed || !this.enabled || document.hidden) return () => {};
+    while (this.effects.size >= MAX_EXTERNAL_EFFECTS) this.effects.values().next().value?.();
     const audio = new Audio(url);
-    const stop = () => { audio.pause(); audio.removeAttribute('src'); audio.remove(); this.effects.delete(audio); };
-    audio.onended = stop; audio.onerror = stop;
-    this.effects.add(audio); this.root.append(audio);
+    const releaseVoice = retainAudioVoice();
+    let stopped = false;
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      audio.onended = audio.onerror = audio.onpause = null;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      audio.remove();
+      this.effects.delete(stop);
+      releaseVoice();
+    };
+    audio.onended = stop; audio.onerror = stop; audio.onpause = stop;
+    this.effects.add(stop); this.root.append(audio);
     void audio.play().catch(stop);
     return stop;
   }
@@ -88,7 +105,8 @@ export class TableSound {
   private stop(): void {
     this.clips.stop();
     this.bgm?.pause();
-    this.effects.forEach(a => { a.pause(); a.removeAttribute('src'); a.remove(); }); this.effects.clear();
+    for (const stop of [...this.effects]) stop();
+    this.effects.clear();
   }
   destroy(): void {
     if(this.turnTimer)clearInterval(this.turnTimer);
@@ -97,5 +115,7 @@ export class TableSound {
     this.bgm?.removeAttribute('src'); this.root.remove(); this.previous = undefined;
     document.removeEventListener('visibilitychange', this.visibility);
     document.removeEventListener('pointerdown', this.gesture, true);
+    document.removeEventListener('touchend', this.gesture, true);
+    document.removeEventListener('click', this.gesture, true);
   }
 }

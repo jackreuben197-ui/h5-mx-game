@@ -75,3 +75,33 @@ test('transitioning AudioContext to interrupted stops active voices and concurre
  assert.ok(env.sources.every(s=>s.stopped));
  p.destroy();
 });
+
+test('gesture unlock recreates a wedged iOS interrupted AudioContext and restores playback',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const oldContext=globalThis.AudioContext,oldFetch=globalThis.fetch;
+ const contexts=[],sources=[];
+ globalThis.fetch=async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)});
+ globalThis.AudioContext=class extends EventTarget {
+  state=contexts.length===0?'interrupted':'running';destination={};closed=false;
+  constructor(){super();contexts.push(this);}
+  resume(){return Promise.resolve();}
+  createBufferSource(){const source={connect(){},disconnect(){},start(...args){this.started=args;},stop(){this.stopped=true;}};sources.push(source);return source;}
+  createGain(){return {gain:{value:1},connect(){},disconnect(){}};}
+  decodeAudioData(){return Promise.resolve({duration:5,length:240000,numberOfChannels:2});}
+  close(){this.closed=true;this.state='closed';return Promise.resolve();}
+ };
+ t.after(()=>{globalThis.AudioContext=oldContext;globalThis.fetch=oldFetch;});
+ const p=new AudioSpritePlayer();
+ p.unlock(true);
+ assert.equal(contexts.length,1);
+ t.mock.timers.tick(250);
+ assert.equal(contexts.length,2);
+ assert.equal(contexts[0].closed,true);
+ assert.equal(audioFootprint().contextState,'running');
+ p.play('audio/a.wav');
+ await tick();
+ assert.equal(sources.length,1);
+ assert.equal(audioFootprint().activeVoices,1);
+ p.destroy();
+ assert.deepEqual(audioFootprint(),{activeVoices:0,contextState:null});
+});

@@ -11,12 +11,30 @@ export class AudioSpritePlayer {
   private voices=new Set<()=>void>();
   private disposed=false;
   private footprints=new Set<()=>void>();
+  private recoveryTimer?:ReturnType<typeof setTimeout>;
   private onStateChange=()=>{
     const state=(this.context?.state as string|undefined)??null;
     setAudioContextState(state);
-    if(state && state!=='running')this.stop();
+    if(state==='running'){clearTimeout(this.recoveryTimer);this.recoveryTimer=undefined;}
+    else if(state)this.stop();
   };
-  unlock():void {
+  private resetContext():void {
+    if(this.disposed)return;
+    clearTimeout(this.recoveryTimer);this.recoveryTimer=undefined;
+    this.stop();
+    for(const request of this.requests)request.abort();this.requests.clear();
+    this.buffers.clear();
+    for(const release of this.footprints)release();this.footprints.clear();
+    const old=this.context;this.context=undefined;
+    old?.removeEventListener?.('statechange',this.onStateChange);
+    if(old)void old.close?.().catch(()=>{});
+    this.context=new AudioContext();
+    this.context.addEventListener?.('statechange',this.onStateChange);
+    const state=this.context.state as string;
+    setAudioContextState(state);
+    if(state!=='running' && state!=='closed')void this.context.resume?.().catch(()=>{});
+  }
+  unlock(fromGesture=false):void {
     if(this.disposed)return;
     if(!this.context){
       this.context=new AudioContext();
@@ -24,8 +42,18 @@ export class AudioSpritePlayer {
     }
     const state=this.context.state as string;
     setAudioContextState(state);
-    // iOS Safari transitions AudioContext to non-standard 'interrupted' on background/lock; resume both.
-    if(state!=='running' && state!=='closed')void this.context.resume?.().catch(()=>{});
+    // iOS Safari/PWA transitions AudioContext to non-standard 'interrupted' on background/lock; resume both.
+    if(state!=='running' && state!=='closed'){
+      const target=this.context;
+      void target.resume?.().catch(()=>{});
+      // iOS PWA can wedge an interrupted AudioContext even after gesture resume(); recreate if still stuck.
+      if(fromGesture && !this.recoveryTimer){
+        this.recoveryTimer=setTimeout(()=>{
+          this.recoveryTimer=undefined;
+          if(!this.disposed && this.context===target && (this.context.state as string)!=='running')this.resetContext();
+        },250);
+      }
+    }
   }
   private buffer(url:string):Promise<AudioBuffer>{
     let task=this.buffers.get(url);if(task)return task;
@@ -81,7 +109,8 @@ export class AudioSpritePlayer {
   }
   stop():void {for(const stop of [...this.voices])stop();}
   destroy():void {
-    this.disposed=true;this.stop();for(const request of this.requests)request.abort();this.requests.clear();this.buffers.clear();
+    this.disposed=true;clearTimeout(this.recoveryTimer);this.recoveryTimer=undefined;
+    this.stop();for(const request of this.requests)request.abort();this.requests.clear();this.buffers.clear();
     for(const release of this.footprints)release();this.footprints.clear();
     this.context?.removeEventListener?.('statechange',this.onStateChange);
     setAudioContextState(null);
