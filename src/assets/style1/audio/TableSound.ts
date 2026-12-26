@@ -18,8 +18,13 @@ export class TableSound {
   private turnTimer?:ReturnType<typeof setInterval>;
   private timerKey='';
   private lastRemaining=Infinity;
-  private visibility = () => { if (document.hidden) this.stop(); else if (this.enabled) void this.music(); };
-  constructor() { this.root.hidden = true; document.addEventListener('visibilitychange', this.visibility); }
+  private visibility = () => { if (document.hidden) this.stop(); else if (this.enabled) { this.clips.unlock(); void this.music(); } };
+  private gesture = () => { if (!this.disposed && this.enabled && !document.hidden) this.clips.unlock(); };
+  constructor() {
+    this.root.hidden = true;
+    document.addEventListener('visibilitychange', this.visibility);
+    document.addEventListener('pointerdown', this.gesture, { passive: true, capture: true });
+  }
   async setEnabled(value: boolean): Promise<void> {
     this.enabled = value; this.generation++;
     if (!value) { this.stop(); return; }
@@ -91,5 +96,6 @@ export class TableSound {
     this.bgmSegment?.destroy();
     this.bgm?.removeAttribute('src'); this.root.remove(); this.previous = undefined;
     document.removeEventListener('visibilitychange', this.visibility);
+    document.removeEventListener('pointerdown', this.gesture, true);
   }
 }

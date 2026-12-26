@@ -41,7 +41,7 @@
 | `events` | 最近 60 秒最多 30 条关键事件：身份变化、前后台、跳秒、截止时间变化、连接变化、长帧及异常；不保存任意错误消息或堆栈 |
 | `recentPackets` | 最近 60 秒最多 12 个包的消息码和解码前排队时间；不保存包体 |
 | `network` | 浏览器网络估计、重连次数、距最后收到包的时间；现有 H5 不向 MX 转发心跳，`heartbeatRttMs` 明确为空，不能把队列延迟或网络估计当成心跳 RTT |
-| `memory`、`memorySamples` | 当前及最近 60 秒最多 13 次内存/资源摘要：JS 堆、DOM、图片/Canvas 估算、模块图片/Spine/音效解码缓存计数与尺寸；`processMemoryMeasured: false` |
+| `memory`、`memorySamples` | 当前及最近 60 秒最多 13 次内存/资源摘要：JS 堆、DOM、图片/Canvas 估算、模块图片/Spine/音效解码缓存计数与尺寸、活跃音效实例数（`activeAudioVoices`）及 `AudioContext` 状态（`audioContextState`）；`processMemoryMeasured: false` |
 | `previousSession` | 可恢复时的上次会话编号、检查点时间、前后台、房间/座位、最后一份内存/资源摘要及近期最大帧间隔；没有时为 null |
 | `timing` | 距最近恢复前台、距最近实际触碰牌桌的时间；未观察到对应事件时为 null。`idleMs` 是自实际触碰或开始采样以来的无触碰时长，`pointerObserved` 区分二者 |
 
@@ -56,7 +56,7 @@
 - 每 5 秒读取浏览器可用的 `performance.memory`；JS 堆至少 64 MiB 且达到上限的 85% 时触发 `memory-pressure`。近 30–60 秒增长至少 64 MiB 且当前至少 128 MiB 时触发 `memory-growth`。分配高峰或 GC 尚未发生也可能满足条件，不能单凭增长认定内存泄漏。
 - 每 15 秒统计一次牌桌 DOM 及最多 512 个图片/Canvas/媒体节点，上传时再取样。图片按自然宽×高×4、Canvas 按绘制宽×高×4 估算；图片同源地址在一次扫描内去重，不保留地址，超出扫描上限标记 `resourceScanTruncated`。
 - `cachedImageBytesEstimate/cachedImages` 为 MX 通用图片缓存，包含 DOM 外桌布/牌图/图集；`cachedSpineImageBytesEstimate/cachedSpineImages` 为已缓存 Spine 图片；`decodedAudioBytes/decodedAudioBuffers` 按音频样本数×声道数×4 统计已解码短音效缓存。仅维护数字计数，不为检测额外持有资源；动态桌布缓存淘汰、音效播放器销毁及迟到解码均处理计数释放。缓存是当前客户端模块范围，可跨房间保留。
-- Canvas 估算至少 64 MiB、DOM 图片或已登记图片/Spine 缓存估算至少 128 MiB、或短音效解码缓存至少 64 MiB 时，触发 `render-resource-pressure`。这些是排查阈值，不是设备的崩溃阈值；DOM 图片与缓存可能重叠，不相加冒充实际 RAM。
+- Canvas 估算至少 64 MiB、DOM 图片或已登记图片/Spine 缓存估算至少 128 MiB、短音效解码缓存至少 64 MiB、或活跃音效实例数（`activeAudioVoices`）达到 32 时，触发 `render-resource-pressure`。这些是排查阈值，不是设备的崩溃阈值；DOM 图片与缓存可能重叠，不相加冒充实际 RAM。
 - 不测 GPU 纹理、合成层、视频/RTC、浏览器原生缓存或整个 WebContent 进程内存。iOS 等不提供堆指标时该项为 null，其余资源与生命周期检查继续工作。
 - 已登录真实牌桌每 15 秒向 `sessionStorage` 写一个约 1 KiB 的白名单检查点；首次采样、前后台变化及压力类型变化额外更新。只含上表 `previousSession` 的少量字段，不保存包体、完整环境或事件正文。键按内部账号隔离，账号仅用于本地键，不随诊断 JSON 上传；未登录不保存。正常离桌、切房、换号、销毁和 `pagehide` 清除本次检查点，bfcache 恢复后重新记录。
 - 下次同一标签、同一账号进入牌桌，若有 30 分钟内未清除的旧检查点，则把它放入 `previousSession` 自动补报，仍遵守原有次数/冷却限制。后台异常退出保留 `visible: false` 区分场景；浏览器支持时记录 `environment.wasDiscarded`。
