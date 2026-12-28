@@ -20,8 +20,8 @@ export class EmojiSpineRenderer {
     private last = 0;
     private dead = false;
     private lost = false;
-    private visibility = () => { this.last = 0; if (document.hidden) this.cancelFrame(); else this.wake(); };
-    private contextLost = (event: Event) => { event.preventDefault(); this.lost = true; this.cancelFrame(); };
+    private visibility = () => { if (document.hidden) this.releaseSurface(); else this.wake(); };
+    private contextLost = (event: Event) => { event.preventDefault(); this.lost = true; this.releaseSurface(); };
     private contextRestored = () => {
         try { this.context.restorables.slice().forEach(r => r.restore()); this.lost = false; this.wake(); }
         catch (error) { this.fail(error); }
@@ -83,9 +83,9 @@ export class EmojiSpineRenderer {
         const result = {x: (minX + maxX) / 2, y: (minY + maxY) / 2, size: Math.max(maxX - minX, maxY - minY, 1)};
         this.bounds.set(key, result); return result;
     }
-    stop(key: string, finished = false): void { this.tokens.delete(key); const item = this.playing.get(key); this.playing.delete(key); item?.complete?.(finished); this.wake(); }
-    clear(): void { this.tokens.clear(); this.playing.forEach(item => item.complete?.(false)); this.playing.clear(); this.wake(); }
-    private wake(): void { if (!this.frame && !this.dead && !this.lost && !document.hidden) this.frame = requestAnimationFrame(this.draw); }
+    stop(key: string, finished = false): void { this.tokens.delete(key); const item = this.playing.get(key); this.playing.delete(key); item?.complete?.(finished); if (this.playing.size) this.wake(); else this.releaseSurface(); }
+    clear(): void { this.tokens.clear(); this.playing.forEach(item => item.complete?.(false)); this.playing.clear(); this.releaseSurface(); }
+    private wake(): void { if (!this.frame && !this.dead && !this.lost && !document.hidden && this.playing.size) this.frame = requestAnimationFrame(this.draw); }
     private draw = (time: number): void => {
         this.frame = 0; if (this.dead || this.lost) return;
         try {
@@ -115,10 +115,16 @@ export class EmojiSpineRenderer {
                 this.batch.begin(this.shader); this.renderer.draw(this.batch, item.skeleton); this.batch.end();
             }
             gl.disable(gl.SCISSOR_TEST);
-            if (this.playing.size) this.wake(); else this.last = 0;
+            if (this.playing.size) this.wake(); else this.releaseSurface();
         } catch (error) { this.clear(); this.fail(error); }
     };
     private cancelFrame(): void { cancelAnimationFrame(this.frame); this.frame = 0; }
+    private releaseSurface(): void {
+        this.cancelFrame();
+        this.last = 0;
+        if (this.canvas.width !== 1) this.canvas.width = 1;
+        if (this.canvas.height !== 1) this.canvas.height = 1;
+    }
     destroy(): void {
         if (this.dead) return; this.dead = true; this.cancelFrame(); this.clear();
         document.removeEventListener('visibilitychange', this.visibility);

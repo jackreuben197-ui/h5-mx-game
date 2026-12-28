@@ -79,7 +79,10 @@ try {
             })));
             const url = new URL(${JSON.stringify(clientDir + '/' + entry.file)}, document.baseURI).href;
             const { mountMxGame } = await import(/* @vite-ignore */ url);
+            const isIosDevice = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
             const preloadTableResources = router.isReady().then(async () => {
+              // iOS Safari 内存预算严格，停留在“我的”等非牌桌页时不提前解码并常驻 ~56 MiB 牌桌位图，进桌时再按需加载。
+              if (isIosDevice) return false;
               if (isChannelPackageHost()) await waitForH5RoutePaint(router);
               return true;
             });
