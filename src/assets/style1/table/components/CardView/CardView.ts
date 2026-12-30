@@ -12,6 +12,12 @@ export class CardView {
   readonly root = element('span', 'mx-card');
   constructor(value: number, smallBack = false) { this.root.style.setProperty('--card-width',`${config.w}px`); this.root.style.setProperty('--card-height',`${config.h}px`); this.root.style.aspectRatio=`${config.w}/${config.h}`; CardView.paint(this.root, value, smallBack); }
   static readonly config=config;
+  static facePath(value: number, type: number): string | undefined {
+    const rank = value % 15;
+    const id = Math.floor(value / 15) * 13 + (rank === 14 ? 0 : rank - 1);
+    const faces: Record<string, string> = type === 2 ? config.paths.facesAlt : config.paths.faces;
+    return faces[String(id)];
+  }
   /** Settings previews and table cards share the same image-free back artwork. */
   static paintBack(root: HTMLElement, color: Exclude<TableAppearance['cardBack'], 'original'>): void {
     root.dataset.cardBack=color;
@@ -41,9 +47,7 @@ export class CardView {
       return;
     }
     const rank = value % 15;
-    const id = Math.floor(value / 15) * 13 + (rank === 14 ? 0 : rank - 1);
-    const faces: Record<string,string> = type === 2 ? config.paths.facesAlt : config.paths.faces;
-    const path = faces[String(id)];
+    const path = CardView.facePath(value, type);
     if (!path) return;
     SpriteAtlas.paint(root, path);
     i18nLabel.bind(root, () => value === 0 ? i18nMgr.Get("MX_CardBack", [], "牌背") : `${[i18nMgr.Get("UIIcon_Text", [], "黑桃"), i18nMgr.Get("MX_Hearts", [], "红桃"), i18nMgr.Get("UIIcon_Text3", [], "梅花"), i18nMgr.Get("MX_Diamonds", [], "方块")][Math.floor(value / 15)]}${rank}`, 'aria-label');

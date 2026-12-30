@@ -77,6 +77,7 @@ import { PotView } from './components/PotView/PotView.js';
 import { NavigationView } from './components/NavigationView/NavigationView.js';
 import { SettlementWatchView } from './components/SettlementWatchView/SettlementWatchView.js';
 import { HandVisibilityView } from './components/HandVisibilityView/HandVisibilityView.js';
+import { CardSqueezeView } from './components/CardSqueezeView/CardSqueezeView.js';
 import { TableMenuView } from './components/TableMenuView/TableMenuView.js';
 import { TableToastView } from './components/TableToastView/TableToastView.js';
 import { RoomInfoView } from './components/RoomInfoView/RoomInfoView.js';
@@ -163,7 +164,11 @@ export class TableView {
   private media?: TableMediaView;
   private navigation: ReturnType<NonNullable<TableComponents['navigation']>>;
   private settlementWatch: SettlementWatchView;
-  private handVisibility=new HandVisibilityView(covered=>this.coverHand(covered));
+  private cardSqueeze: CardSqueezeView;
+  private handVisibility=new HandVisibilityView(covered=>{
+    this.coverHand(covered);
+    if(!covered)this.cardSqueeze.reopen(this.data.info.snapshot);
+  });
   private resize: ResizeObserver;
   private entryFrame=0;
   private entryObserver=new ResizeObserver(()=>this.queueEntryButtons());
@@ -248,6 +253,25 @@ export class TableView {
     this.controls = components.actions?.(command) ?? new ActionControls(command, SpriteAtlas.paint, this.confirmDialog, options.seating?.addTime,this.settings);
     this.settlementWatch=new SettlementWatchView(kind=>options.seating?.watchSettlement?.(kind)??Promise.reject(new Error('当前入口不支持看牌')),
       error=>this.toast.show(error));
+    this.cardSqueeze=new CardSqueezeView(this.settings,{
+      handCardBounds:()=>{
+        const mine=this.data.info.snapshot?.mySeat;
+        const seat=mine?this.seatViews.get(mine):undefined;
+        return Array.from(seat?.root.querySelectorAll('.mx-hole-cards .mx-card-slot > .mx-card')??[],
+          card=>card.getBoundingClientRect());
+      },
+      onStateChange:(mode,fliesToSeat)=>{
+        if(fliesToSeat)this.root.dataset.squeezeFlight='true';
+        else delete this.root.dataset.squeezeFlight;
+        if(mode==='idle'){
+          delete this.root.dataset.squeeze;
+          this.queueEntryButtons();
+        }else{
+          this.root.dataset.squeeze=mode;
+          if(mode==='active')this.controls.cancelDrag?.();
+        }
+      },
+    });
     const ruleData = (options.records ?? options.specialOperations)?.data;
     this.insuranceRules = new InsuranceRulesView(ruleData);
     if (options.records) {
@@ -337,6 +361,7 @@ export class TableView {
         this.root.style.setProperty('--mx-felt-image',`url("${url}")`);
         if (!this.reducedRendering) void this.deskBackground.show(solid?0:this.settings.deskType, url);
         this.root.querySelectorAll<HTMLElement>('.mx-card[data-card-value]').forEach(card=>CardView.paint(card,Number(card.dataset.cardValue),card.dataset.smallBack==='true'));
+        this.cardSqueeze.refreshAppearance();
       }catch(error){if(generation===this.appearanceGeneration)this.toast.show(error);}
     };
     this.settingsOff.push(this.settings.on(Settings.DESK_TYPE_CHANGE,()=>void appearance()),this.settings.on(Settings.POKER_CARD_TYPE_CHANGE,()=>void appearance()));
@@ -370,7 +395,7 @@ export class TableView {
       this.menu.root,
     );
     this.viewport.append(this.stage);
-    this.frame.append(this.viewport, this.controls.root, this.actionBubbles, this.settlementWatch.root, this.handVisibility.root, this.navigation.root, this.soundControl.root);
+    this.frame.append(this.viewport, this.controls.root, this.actionBubbles, this.settlementWatch.root, this.handVisibility.root, this.cardSqueeze.root, this.navigation.root, this.soundControl.root);
     this.root.append(this.deskBackground.root, this.frame, this.menu.overlay, this.toast.root, this.buyInView.root, this.personalSettings.root, this.bringOut.root, this.sound.root);
     if (this.mttReport) this.root.append(this.mttReport.dialog.root);
     if (this.report && this.history) this.root.append(this.report.root, this.history.root);
@@ -469,6 +494,7 @@ export class TableView {
     this.controls.render(state);
     this.settlementWatch.render(state);
     this.coverHand(this.handVisibility.render(state));
+    this.cardSqueeze.sync(state);
     this.menu.render(state);
     this.chat?.syncPermissions();
     this.tableTools?.render(state);
@@ -563,6 +589,7 @@ export class TableView {
     this.secondBoard.setFixedSlots(false);
     this.root.style.setProperty('--mx-side-bubble-unit', `${landscape?desktop.avatarSize/desktop.avatarDesignSize*pcScale:l.id==='original'?1/3:1}px`);
     this.settlementWatch.resize(l.unit,landscape ? 0 : navigationInset);
+    this.cardSqueeze.resize(frameWidth, frameHeight, landscape);
     this.menu.resize(l.unit, l.height, l.suggest, landscape);
     this.menu.root.style.setProperty('--mx-menu-scale',String(l.menuScale));
     this.squid?.resize(l.suggest);
@@ -704,6 +731,7 @@ export class TableView {
     this.pot.destroy();
     this.controls.destroy();
     this.settlementWatch.destroy();
+    this.cardSqueeze.destroy();
     this.handVisibility.destroy();
     this.navigation.destroy?.();
     this.buyIn.destroy();
