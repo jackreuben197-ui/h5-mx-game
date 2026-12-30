@@ -69,10 +69,10 @@ test('decodeCardValue decodes all four suits, face ranks, and rejects invalid va
   assert.equal(decodeCardValue(999), null);
 });
 
-test('triggers once on first visible hole cards and supports delayed card look', () => {
+test('triggers immediately on deal for delayed card look in locked mode and unlocks on turn', () => {
   const squeeze = new CardSqueezeState();
 
-  // Delayed card look: cards are hidden [0, 0] before first turn -> no squeeze
+  // Delayed card look: cards are face-down [0, 0] on deal -> pops up in locked mode
   const hidden = makeSnapshot({
     presentation: 'deal',
     players: [
@@ -81,19 +81,29 @@ test('triggers once on first visible hole cards and supports delayed card look',
     ],
   });
   let res = squeeze.sync(hidden);
-  assert.equal(res.started, false);
-  assert.equal(squeeze.phase, 'idle');
-
-  // First turn reveals positive cards -> triggers squeeze
-  const revealed = makeSnapshot({ presentation: 'live', revision: 2 });
-  res = squeeze.sync(revealed);
   assert.equal(res.started, true);
+  assert.equal(res.locked, true);
   assert.equal(squeeze.phase, 'squeezing');
+  assert.equal(squeeze.locked, true);
+  assert.equal(squeeze.hasTimer, false);
+  // Dragging and clicking "打开" are blocked while locked
+  assert.equal(squeeze.pointerDown(1, 150, 180, 100), false);
+  assert.equal(squeeze.finish('open'), false);
+  assert.equal(squeeze.phase, 'squeezing');
+
+  // First turn reveals positive cards with action timer -> unlocks immediately
+  const revealed = makeSnapshot({ presentation: 'live', revision: 2, actingSeat: 1 });
+  res = squeeze.sync(revealed, { actionRemainingMs: 18500 });
+  assert.equal(res.started, false);
+  assert.equal(res.locked, false);
+  assert.equal(squeeze.phase, 'squeezing');
+  assert.equal(squeeze.locked, false);
+  assert.equal(squeeze.hasTimer, true);
+  assert.equal(squeeze.remainingSeconds, 19);
   assert.deepEqual(squeeze.cards, [29, 40]);
-  assert.equal(squeeze.remainingSeconds, Math.ceil(SQUEEZE_DURATION_MS / 1000));
 
   // Completing squeeze prevents re-trigger on subsequent updates of the same hand
-  squeeze.finish('open');
+  assert.equal(squeeze.finish('open'), true);
   squeeze.markClosed();
   assert.equal(squeeze.phase, 'idle');
   res = squeeze.sync(makeSnapshot({ presentation: 'live', revision: 3, pot: 60 }));
@@ -104,6 +114,23 @@ test('triggers once on first visible hole cards and supports delayed card look',
   res = squeeze.sync(makeSnapshot({ handNum: 2, revision: 4, presentation: 'deal' }));
   assert.equal(res.started, true);
   assert.equal(squeeze.phase, 'squeezing');
+  assert.equal(squeeze.locked, false);
+});
+
+test('respects squeeze enabled toggle and aborts when disabled mid-squeeze', () => {
+  const squeeze = new CardSqueezeState();
+  const disabled = squeeze.sync(makeSnapshot(), { enabled: false });
+  assert.equal(disabled.started, false);
+  assert.equal(squeeze.phase, 'idle');
+  assert.equal(squeeze.reopen(makeSnapshot(), { enabled: false }), false);
+
+  // Enable on next hand -> starts squeezing, then disabling aborts immediately
+  const enabled = squeeze.sync(makeSnapshot({ handNum: 2, revision: 2 }), { enabled: true });
+  assert.equal(enabled.started, true);
+  assert.equal(squeeze.phase, 'squeezing');
+  const aborted = squeeze.sync(makeSnapshot({ handNum: 2, revision: 3 }), { enabled: false });
+  assert.equal(aborted.aborted, true);
+  assert.equal(squeeze.phase, 'idle');
 });
 
 test('skips squeeze on mid-hand sync reconnect', () => {
@@ -131,10 +158,12 @@ test('skips squeeze on mid-hand sync reconnect', () => {
 
 test('tracks drag progress, falls back below threshold, and completes on release above threshold', () => {
   const squeeze = new CardSqueezeState();
-  squeeze.sync(makeSnapshot());
+  squeeze.sync(makeSnapshot({ actingSeat: 1 }), { actionRemainingMs: 15000 });
   assert.equal(squeeze.phase, 'squeezing');
+  assert.equal(squeeze.hasTimer, true);
+  assert.equal(squeeze.remainingSeconds, 15);
 
-  // Partial drag below threshold -> fallback, timer keeps running
+  // Partial drag below threshold -> fallback, action timer keeps ticking without 5s auto-close
   assert.equal(squeeze.pointerDown(1, 150, 180, 100), true);
   assert.equal(squeeze.dragging, true);
   squeeze.pointerMove(1, 150, 140); // dy = 40 -> progress 0.4 < 0.62
@@ -144,9 +173,10 @@ test('tracks drag progress, falls back below threshold, and completes on release
   assert.equal(squeeze.phase, 'squeezing');
   assert.equal(squeeze.dragging, false);
 
-  // Countdown continues
-  assert.equal(squeeze.tick(1200), false);
-  assert.equal(squeeze.remainingSeconds, 4);
+  // Action countdown continues past 5s without force-closing squeeze
+  assert.equal(squeeze.tick(6200), false);
+  assert.equal(squeeze.phase, 'squeezing');
+  assert.equal(squeeze.remainingSeconds, 9);
 
   // Full drag past threshold -> release completes squeeze
   assert.equal(squeeze.pointerDown(2, 150, 180, 100), true);
@@ -183,7 +213,7 @@ test('vertical dragging uses the displayed travel on compact tables', () => {
   assert.equal(squeeze.progress, 1);
 });
 
-test('a new hand without visible cards aborts the previous handoff', () => {
+test('a new hand without dealt cards aborts the previous handoff', () => {
   const squeeze = new CardSqueezeState();
   const previous = makeSnapshot();
   squeeze.sync(previous);
@@ -191,22 +221,32 @@ test('a new hand without visible cards aborts the previous handoff', () => {
 
   const result = squeeze.sync(makeSnapshot({
     handNum: 2,
-    players: previous.players.map(player => ({ ...player, cards: [0, 0] })),
+    players: previous.players.map(player => ({ ...player, cards: [] })),
   }));
   assert.equal(result.aborted, true);
   assert.equal(result.phase, 'idle');
   assert.deepEqual(result.cards, []);
 });
 
-test('timeout while holding finger swallows pointerUp to prevent misclick on bet buttons', () => {
+test('aborting while holding finger swallows pointerUp to prevent misclick on bet buttons', () => {
   const squeeze = new CardSqueezeState();
-  squeeze.sync(makeSnapshot(), 2000);
+  squeeze.sync(makeSnapshot({ actingSeat: 1 }), { actionRemainingMs: 2000 });
   squeeze.pointerDown(7, 120, 160, 100);
   squeeze.pointerMove(7, 120, 130);
 
-  // Timeout fires while pointer 7 is still down
-  assert.equal(squeeze.tick(2100), true);
-  assert.equal(squeeze.phase, 'closing');
+  // Action timer reaching 0 does not auto-open cards; server auto-fold aborts squeeze
+  assert.equal(squeeze.tick(2100), false);
+  assert.equal(squeeze.phase, 'squeezing');
+  assert.equal(squeeze.remainingSeconds, 0);
+
+  const folded = makeSnapshot({
+    players: [
+      { seat: 1, userRid: 101, name: 'Hero', chips: 1000, cards: [29, 40], folded: true, action: '弃牌' },
+    ],
+  });
+  const res = squeeze.sync(folded);
+  assert.equal(res.aborted, true);
+  assert.equal(squeeze.phase, 'idle');
   assert.equal(squeeze.swallowPointerId, 7);
 
   // Lifting pointer 7 is explicitly swallowed

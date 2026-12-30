@@ -192,6 +192,7 @@ export class PersonalSettingsView {
     const system=this.pages[2]!;
     for(const [id,key,descKey,get,set] of [
       ['sound','UITexasSetting_LrI45uIK',null,()=>this.settings.soundOn,(v:boolean)=>this.settings.setSoundOnToStorage(v)],
+      ['cardSqueeze','MX_CardSqueeze',null,()=>this.settings.cardSqueeze,(v:boolean)=>this.settings.setCardSqueezeToStorage(v)],
       ['oneKeyMute','UIGameplaySetting_OneKeyMute','MX_OneKeyMuteDesc',()=>this.settings.oneKeyMute,(v:boolean)=>this.settings.setOneKeyMuteToStorage(v)],
       ['oneKeyPowerSaving','UIGameplaySetting_OneKeyPowerSaving','MX_OneKeyPowerSavingDesc',()=>this.settings.oneKeyPowerSaving,(v:boolean)=>this.settings.setOneKeyPowerSavingToStorage(v)],
     ] as const){
@@ -211,7 +212,7 @@ export class PersonalSettingsView {
       if(e.key==='Escape'){e.stopPropagation();this.close();}
       if(e.key==='Tab'){const items=[...this.panel.querySelectorAll<HTMLElement>('button,input')].filter(n=>n.getClientRects().length&&!(n as HTMLButtonElement).disabled);const first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}
     };
-    for(const event of [Settings.APPEARANCE_CHANGE,Settings.SLIDER_SUBMIT_CHANGE,Settings.DESK_TYPE_CHANGE,Settings.POKER_CARD_TYPE_CHANGE,Settings.SHORTCUTS_CHANGGE,Settings.SOUND_ON_CHANGE,Settings.ONE_KEY_MUTE_CHANGE,Settings.ONE_KEY_POWER_SAVING_CHANGE,Settings.SHOW_BB])this.off.push(this.settings.on(event,()=>this.refresh()));
+    for(const event of [Settings.APPEARANCE_CHANGE,Settings.SLIDER_SUBMIT_CHANGE,Settings.DESK_TYPE_CHANGE,Settings.POKER_CARD_TYPE_CHANGE,Settings.SHORTCUTS_CHANGGE,Settings.SOUND_ON_CHANGE,Settings.CARD_SQUEEZE_CHANGE,Settings.ONE_KEY_MUTE_CHANGE,Settings.ONE_KEY_POWER_SAVING_CHANGE,Settings.SHOW_BB])this.off.push(this.settings.on(event,()=>this.refresh()));
     this.off.push(this.settings.on(Settings.ACCOUNT_CHANGE,()=>{this.generation++;this.selectedShortcut=0;this.close();this.refresh();}));
     this.selectTab(0);this.refresh();
   }

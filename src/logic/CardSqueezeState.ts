@@ -57,10 +57,17 @@ export function decodeCardValue(value: number): DecodedCard | null {
   };
 }
 
+export interface SqueezeSyncOptions {
+  readonly enabled?: boolean;
+  /** Remaining action time in ms when it is the hero's turn; null when not hero's turn. */
+  readonly actionRemainingMs?: number | null;
+}
+
 export interface SqueezeSyncResult {
   readonly phase: SqueezePhase;
   readonly started: boolean;
   readonly aborted: boolean;
+  readonly locked: boolean;
   readonly cards: readonly number[];
   readonly context: string;
 }
@@ -69,16 +76,21 @@ export interface SqueezeSyncResult {
  * Pure state machine for hole-card squeezing (搓手牌).
  *
  * Trigger rules:
- * - Only triggers for the local seated player when positive hole cards become visible
- *   for the first time in a hand (normal deal or delayed-look first turn).
+ * - When enabled, pops up immediately as soon as the local seated player receives hole cards
+ *   (including face-down [0, 0] cards on delayed-look tables, which start in `locked` mode).
+ * - While `locked` (delayed-look before hero's turn), dragging and clicking "打开" are blocked.
+ * - Once positive hole cards arrive on hero's turn, `locked` clears automatically.
+ * - Countdown mirrors the hero's action timer (no separate 5s squeeze timeout).
  * - Reconnecting mid-hand (presentation === 'sync' when already acted or past preflop)
  *   does not force an unexpected squeeze.
- * - Hand end, fold, stand-up, or hand change aborts an active squeeze immediately.
+ * - Hand end, fold, stand-up, disabling squeeze, or hand change aborts immediately.
  * - Clicking "打开手牌" after "盖住手牌" can explicitly reopen squeezing via `reopen()`.
  */
 export class CardSqueezeState {
   phase: SqueezePhase = 'idle';
   cards: readonly number[] = [];
+  locked = false;
+  hasTimer = false;
   progress = 0;
   tilt = 0;
   dragging = false;
@@ -87,8 +99,8 @@ export class CardSqueezeState {
   remainingMs = 0;
 
   private context = '';
-  private seenVisibleCardsInContext = false;
-  private hadPositiveCards = false;
+  private seenDealtCardsInContext = false;
+  private hadDealtCards = false;
   private startX = 0;
   private startY = 0;
   private dragSpan = 135;
@@ -97,14 +109,16 @@ export class CardSqueezeState {
   private horizontalAssist = 0.28;
 
   get canReleaseToOpen(): boolean {
-    return this.phase === 'squeezing' && this.progress >= SQUEEZE_REVEAL_THRESHOLD;
+    return this.phase === 'squeezing' && !this.locked && this.progress >= SQUEEZE_REVEAL_THRESHOLD;
   }
 
   get remainingSeconds(): number {
-    return Math.max(0, Math.ceil(this.remainingMs / 1000));
+    return this.hasTimer ? Math.max(0, Math.ceil(this.remainingMs / 1000)) : 0;
   }
 
-  sync(state: TableSnapshot, durationMs = SQUEEZE_DURATION_MS): SqueezeSyncResult {
+  sync(state: TableSnapshot, options: SqueezeSyncOptions = {}): SqueezeSyncResult {
+    const enabled = options.enabled !== false;
+    const actionRemainingMs = options.actionRemainingMs ?? null;
     const player = state.mySeat
       ? state.players.find((p) => p.seat === state.mySeat)
       : undefined;
@@ -115,98 +129,110 @@ export class CardSqueezeState {
       player?.userRid ?? 0,
       state.handNum,
     ]);
-    const positiveCards = player ? player.cards.filter((c) => c > 0) : [];
-    const hasPositive =
-      !!player &&
-      player.cards.length >= 2 &&
-      positiveCards.length === player.cards.length;
+    const hasDealtCards = !!player && player.cards.length >= 2;
+    const hasPositive = hasDealtCards && player.cards.every((c) => c > 0);
     const activeHand = !!state.mySeat && !!player && !player.folded && !state.handEnded;
 
     const changedContext = context !== this.context;
     const interrupted = changedContext && this.phase !== 'idle';
     if (changedContext) {
       this.context = context;
-      this.seenVisibleCardsInContext = false;
-      this.hadPositiveCards = false;
+      this.seenDealtCardsInContext = false;
+      this.hadDealtCards = false;
       if (interrupted) this.abortInternal();
     }
 
-    if (!activeHand || !hasPositive) {
-      this.hadPositiveCards = false;
+    if (!enabled || !activeHand || !hasDealtCards) {
+      if (!activeHand || !hasDealtCards) this.hadDealtCards = false;
       const aborted = this.phase !== 'idle';
       if (aborted) this.abortInternal();
       return {
         phase: this.phase,
         started: false,
         aborted: aborted || interrupted,
+        locked: false,
         cards: this.cards,
         context: this.context,
       };
     }
 
-    const transitionedFromHidden = !this.hadPositiveCards;
-    this.hadPositiveCards = true;
+    const transitionedFromEmpty = !this.hadDealtCards;
+    this.hadDealtCards = true;
+    const nextLocked = !hasPositive;
 
     if (this.phase === 'squeezing') {
       this.cards = [...player.cards];
+      this.locked = nextLocked;
+      if (this.locked) {
+        this.progress = 0;
+        this.tilt = 0;
+        this.dragging = false;
+        this.activePointerId = null;
+      }
+      this.setActionTimer(actionRemainingMs);
       return {
         phase: this.phase,
         started: false,
         aborted: false,
+        locked: this.locked,
         cards: this.cards,
         context: this.context,
       };
     }
 
-    if (this.seenVisibleCardsInContext) {
+    if (this.seenDealtCardsInContext) {
       return {
         phase: this.phase,
         started: false,
         aborted: false,
+        locked: false,
         cards: this.cards,
         context: this.context,
       };
     }
 
-    this.seenVisibleCardsInContext = true;
+    this.seenDealtCardsInContext = true;
 
     const isMidHandReconnect =
       state.presentation === 'sync' &&
       (state.community.length > 0 || !!player.roundActioned);
 
-    if (isMidHandReconnect || !transitionedFromHidden) {
+    if (isMidHandReconnect || !transitionedFromEmpty) {
       return {
         phase: this.phase,
         started: false,
         aborted: interrupted,
+        locked: false,
         cards: this.cards,
         context: this.context,
       };
     }
 
-    this.beginSqueeze(player.cards, durationMs);
+    this.beginSqueeze(player.cards, nextLocked, actionRemainingMs);
     return {
       phase: this.phase,
       started: true,
       aborted: false,
+      locked: this.locked,
       cards: this.cards,
       context: this.context,
     };
   }
 
   /** Re-enter squeezing when the player taps "打开手牌" after covering cards. */
-  reopen(state: TableSnapshot | null, durationMs = SQUEEZE_DURATION_MS): boolean {
+  reopen(state: TableSnapshot | null, options: SqueezeSyncOptions = {}): boolean {
+    if (options.enabled === false) return false;
     if (!state || !state.mySeat || state.handEnded) return false;
     const player = state.players.find((p) => p.seat === state.mySeat);
     if (!player || player.folded || player.cards.length < 2 || !player.cards.every((c) => c > 0)) {
       return false;
     }
-    this.beginSqueeze(player.cards, durationMs);
+    this.beginSqueeze(player.cards, false, options.actionRemainingMs ?? null);
     return true;
   }
 
   pointerDown(pointerId: number, x: number, y: number, dragSpan: number, horizontalAssist = 0.28): boolean {
-    if (this.phase !== 'squeezing' || this.activePointerId !== null) return false;
+    if (this.phase !== 'squeezing' || this.locked || this.activePointerId !== null) return false;
     this.activePointerId = pointerId;
     this.dragging = true;
     this.startX = x;
@@ -259,23 +285,22 @@ export class CardSqueezeState {
   }
 
   tick(deltaMs: number): boolean {
-    if (this.phase !== 'squeezing') return false;
+    if (this.phase !== 'squeezing' || !this.hasTimer) return false;
     this.remainingMs = Math.max(0, this.remainingMs - Math.max(0, deltaMs));
-    if (this.remainingMs <= 0) {
-      this.finish('timeout');
-      return true;
-    }
     return false;
   }
 
   finish(reason: SqueezeEndReason): boolean {
     if (this.phase !== 'squeezing') return false;
-    if (reason === 'timeout' && this.activePointerId !== null) {
+    if (this.locked && (reason === 'open' || reason === 'release')) return false;
+    if ((reason === 'timeout' || reason === 'abort') && this.activePointerId !== null) {
       // Prevent lifting a still-held finger from tapping an underlying bet button.
       this.swallowPointerId = this.activePointerId;
     }
     this.activePointerId = null;
     this.dragging = false;
+    this.locked = false;
+    this.hasTimer = false;
     this.remainingMs = 0;
     this.phase = reason === 'abort' ? 'idle' : 'closing';
     if (reason === 'abort') {
@@ -289,6 +314,8 @@ export class CardSqueezeState {
   markClosed(): void {
     if (this.phase !== 'closing') return;
     this.phase = 'idle';
+    this.locked = false;
+    this.hasTimer = false;
     this.progress = 0;
     this.tilt = 0;
     this.cards = [];
@@ -297,19 +324,34 @@ export class CardSqueezeState {
   reset(): void {
     this.abortInternal();
     this.context = '';
-    this.seenVisibleCardsInContext = false;
-    this.hadPositiveCards = false;
+    this.seenDealtCardsInContext = false;
+    this.hadDealtCards = false;
     this.swallowPointerId = null;
   }
 
-  private beginSqueeze(cards: readonly number[], durationMs: number): void {
+  private setActionTimer(actionRemainingMs: number | null): void {
+    if (actionRemainingMs === null) {
+      this.hasTimer = false;
+      this.remainingMs = 0;
+      return;
+    }
+    this.hasTimer = true;
+    this.remainingMs = Math.max(0, actionRemainingMs);
+  }
+
+  private beginSqueeze(
+    cards: readonly number[],
+    locked: boolean,
+    actionRemainingMs: number | null,
+  ): void {
     this.phase = 'squeezing';
     this.cards = [...cards];
+    this.locked = locked;
     this.progress = 0;
     this.tilt = 0;
     this.dragging = false;
     this.activePointerId = null;
-    this.remainingMs = durationMs;
+    this.setActionTimer(actionRemainingMs);
   }
 
   private abortInternal(): void {
@@ -318,6 +360,8 @@ export class CardSqueezeState {
     }
     this.phase = 'idle';
     this.cards = [];
+    this.locked = false;
+    this.hasTimer = false;
     this.progress = 0;
     this.tilt = 0;
     this.dragging = false;

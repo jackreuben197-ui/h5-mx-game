@@ -19,7 +19,6 @@ import { CardSqueezeMesh, cardArtwork, cardBackColors, SQUEEZE_MESH_DRAG_SPAN } 
 const REF_WIDTH = config.layout.refWidth;
 const CANVAS_W = config.layout.canvasWidth;
 const CANVAS_H = config.layout.canvasHeight;
-const DURATION_MS = config.layout.durationMs;
 const EXIT_MS = config.layout.exitMs;
 const HAND_REVEAL_MS = config.layout.handRevealMs;
 const MESH_FINISH_CURL_MS = config.layout.meshFinishCurlMs;
@@ -70,6 +69,7 @@ export class CardSqueezeView {
   private mesh?: CardSqueezeMesh;
   private triedMesh = false;
   private meshExit?: { startedAt: number; progress: number; targets: readonly DOMRect[] };
+  private settingsOff?: () => void;
   private destroyed = false;
 
   private readonly onWindowPointerUp = (event: PointerEvent) => {
@@ -127,6 +127,11 @@ export class CardSqueezeView {
     });
     window.addEventListener('pointerup', this.onWindowPointerUp, true);
     window.addEventListener('pointercancel', this.onWindowPointerUp, true);
+    this.settingsOff = this.settings.on(TexasGamePersonalSettings.CARD_SQUEEZE_CHANGE, () => {
+      if (!this.settings.cardSqueeze && this.machine.phase !== 'idle') {
+        this.complete('abort');
+      }
+    });
 
     this.preloadOriginalBack();
   }
@@ -160,8 +165,11 @@ export class CardSqueezeView {
 
   sync(state: TableSnapshot): void {
     if (this.destroyed) return;
-    const duration = this.durationFor(state);
-    const result = this.machine.sync(state, duration);
+    const actionRemainingMs = this.actionRemainingMsFor(state);
+    const result = this.machine.sync(state, {
+      enabled: this.settings.cardSqueeze,
+      actionRemainingMs,
+    });
     if (result.started) {
       this.startPresentation();
     } else if (result.aborted) {
@@ -171,18 +179,23 @@ export class CardSqueezeView {
       this.syncDomState();
       this.callbacks.onStateChange?.('idle');
     } else if (this.machine.phase === 'squeezing') {
-      this.machine.remainingMs = Math.min(this.machine.remainingMs, duration);
-      if (this.machine.remainingMs === 0) {
-        this.complete('timeout');
-        return;
-      }
+      this.syncDomState();
       this.draw();
+      if (this.machine.hasTimer || this.springBack) this.startLoop();
     }
   }
 
   reopen(state: TableSnapshot | null): boolean {
     if (this.destroyed) return false;
-    if (!state || !this.machine.reopen(state, this.durationFor(state))) return false;
+    if (
+      !state ||
+      !this.machine.reopen(state, {
+        enabled: this.settings.cardSqueeze,
+        actionRemainingMs: this.actionRemainingMsFor(state),
+      })
+    ) {
+      return false;
+    }
     this.startPresentation();
     return true;
   }
@@ -191,13 +204,11 @@ export class CardSqueezeView {
     if (this.machine.phase === 'squeezing') this.draw();
   }
 
-  private durationFor(state: TableSnapshot): number {
-    const hero = state.players.find(player => player.seat === state.mySeat);
-    if (!hero || hero.cards.length < 2 || state.actingSeat !== state.mySeat) return DURATION_MS;
+  private actionRemainingMsFor(state: TableSnapshot): number | null {
+    if (!state.mySeat || state.actingSeat !== state.mySeat) return null;
     const deadline = state.countdowns?.find(countdown => countdown.seat === state.mySeat)?.deadline;
-    return deadline && deadline > 0
-      ? Math.min(DURATION_MS, Math.max(0, deadline * 1000 - Date.now() - config.layout.turnReserveMs))
-      : DURATION_MS;
+    if (!deadline || deadline <= 0) return null;
+    return Math.max(0, deadline * 1000 - Date.now());
   }
 
   private get usesMesh(): boolean {
@@ -220,13 +231,6 @@ export class CardSqueezeView {
   private startPresentation(): void {
     this.stopTimers();
     this.springBack = false;
-    if (this.machine.remainingMs === 0) {
-      this.machine.finish('abort');
-      this.mesh?.suspend();
-      this.syncDomState();
-      this.callbacks.onStateChange?.('idle');
-      return;
-    }
     if (this.machine.cards.length >= 2 && this.machine.cards.length <= 6 && !this.triedMesh) {
       this.triedMesh = true;
       this.mesh = CardSqueezeMesh.create(this.meshCanvas, () => {
@@ -240,7 +244,7 @@ export class CardSqueezeView {
     this.callbacks.onStateChange?.('active');
     this.draw();
     this.lastTickAt = performance.now();
-    this.startLoop();
+    if (this.machine.hasTimer || this.springBack) this.startLoop();
   }
 
   private handlePointerDown(event: PointerEvent): void {
@@ -407,7 +411,9 @@ export class CardSqueezeView {
       }
 
       this.syncDomState();
-      this.rafId = requestAnimationFrame(step);
+      if (this.machine.hasTimer || this.springBack) {
+        this.rafId = requestAnimationFrame(step);
+      }
     };
     this.rafId = requestAnimationFrame(step);
   }
@@ -464,17 +470,27 @@ export class CardSqueezeView {
     this.panel.dataset.phase = phase;
     this.panel.dataset.dragging = String(this.machine.dragging);
     if (phase !== 'squeezing') return;
+    const locked = String(this.machine.locked);
     const ready = String(this.machine.canReleaseToOpen);
-    if (this.panel.dataset.ready !== ready) {
+    this.openButton.disabled = this.machine.locked;
+    this.timeBox.hidden = !this.machine.hasTimer;
+    if (this.panel.dataset.locked !== locked || this.panel.dataset.ready !== ready) {
+      this.panel.dataset.locked = locked;
       this.panel.dataset.ready = ready;
       this.updateHintText();
     }
-    const time = `${this.machine.remainingSeconds}s`;
-    if (this.timeBadge.textContent !== time) this.timeBadge.textContent = time;
+    if (this.machine.hasTimer) {
+      const time = `${this.machine.remainingSeconds}s`;
+      if (this.timeBadge.textContent !== time) this.timeBadge.textContent = time;
+    }
   }
 
   private updateHintText(): void {
-    if (this.machine.canReleaseToOpen) {
+    if (this.machine.locked) {
+      i18nLabel.bind(this.hint, () =>
+        i18nMgr.Get('MX_SqueezeWaitTurnHint', [], '轮到您操作时才可打开'),
+      );
+    } else if (this.machine.canReleaseToOpen) {
       i18nLabel.bind(this.hint, () => i18nMgr.Get('MX_SqueezeReleaseHint', [], '松手看牌'));
     } else {
       i18nLabel.bind(this.hint, () => i18nMgr.Get('MX_SqueezeUpHint', [], '向上搓牌'));
@@ -514,13 +530,14 @@ export class CardSqueezeView {
     const cards = this.machine.cards
       .map(decodeCardValue)
       .filter((c): c is DecodedCard => c !== null);
-    if (!cards.length) {
+    const count = this.machine.cards.length;
+    if (count < 2) {
       ctx.restore();
       return;
     }
 
     const useFourColor = this.settings.tableCardType === 2;
-    const p = this.machine.progress;
+    const p = this.machine.locked ? 0 : this.machine.progress;
     const tilt = this.machine.tilt;
     const [tl, tr, br, bl] = CARD_QUAD;
 
@@ -536,7 +553,6 @@ export class CardSqueezeView {
     ctx.restore();
 
     // 2. Lower cards in the stack (visible white rim & offset thickness on left/bottom)
-    const count = cards.length;
     const stackStepX = count <= 2 ? 10 : Math.max(4, 18 / count);
     const stackStepY = count <= 2 ? 2 : Math.max(1, 4 / count);
     for (let i = count - 1; i >= 1; i--) {
@@ -548,7 +564,7 @@ export class CardSqueezeView {
     this.drawPerspectiveCardBack(ctx, CARD_QUAD, appearance.cardBack);
 
     // 4. Curved 3D corner peel: bottom-left corner lifts and rolls upward toward the player
-    if (p > 0.008) {
+    if (p > 0.008 && cards.length > 0) {
       const ease = Math.pow(p, 0.88);
       // Left anchor climbs the left edge (BL -> TL); right anchor sweeps across the bottom edge (BL -> BR)
       const leftAnchor = lerpPoint(bl, tl, Math.min(0.46, 0.1 + ease * 0.36));
@@ -773,6 +789,8 @@ export class CardSqueezeView {
   destroy(): void {
     this.destroyed = true;
     this.stopTimers();
+    this.settingsOff?.();
+    this.settingsOff = undefined;
     this.mesh?.destroy();
     window.removeEventListener('pointerup', this.onWindowPointerUp, true);
     window.removeEventListener('pointercancel', this.onWindowPointerUp, true);
