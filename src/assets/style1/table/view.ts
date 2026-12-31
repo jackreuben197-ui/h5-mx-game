@@ -166,8 +166,12 @@ export class TableView {
   private settlementWatch: SettlementWatchView;
   private cardSqueeze: CardSqueezeView;
   private handVisibility=new HandVisibilityView(covered=>{
+    if(covered&&this.cardSqueeze.reopen(this.data.info.snapshot)){
+      this.handVisibility.setCovered(false);
+      this.coverHand(false);
+      return;
+    }
     this.coverHand(covered);
-    if(!covered)this.cardSqueeze.reopen(this.data.info.snapshot);
   });
   private resize: ResizeObserver;
   private entryFrame=0;
